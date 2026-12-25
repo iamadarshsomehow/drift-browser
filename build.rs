@@ -1,0 +1,43 @@
+//! Puts the icon, the manifest and the version into the exe, with windres from the same tools the linker needs.
+
+use std::{env, fs, path::Path, process::Command};
+
+fn main() {
+    println!("cargo:rerun-if-changed=assets");
+    let out = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
+    let here = env::var("CARGO_MANIFEST_DIR").expect("cargo sets it").replace('\\', "/");
+    let version = env::var("CARGO_PKG_VERSION").expect("cargo sets it");
+    let numbers = version.replace('.', ",") + ",0";
+    let rc = format!(
+        r#"1 ICON "{here}/assets/drift.ico"
+1 24 "{here}/assets/app.manifest"
+1 VERSIONINFO
+FILEVERSION {numbers}
+PRODUCTVERSION {numbers}
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "FileDescription", "Drift"
+      VALUE "ProductName", "Drift"
+      VALUE "FileVersion", "{version}"
+      VALUE "ProductVersion", "{version}"
+      VALUE "OriginalFilename", "drift.exe"
+      VALUE "LegalCopyright", "Copyright (c) 2026 Drift contributors. Parts copyright (c) 2026 Office Commun. MIT licence."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
+"#
+    );
+    let (source, object) = (Path::new(&out).join("drift.rc"), Path::new(&out).join("drift-res.o"));
+    fs::write(&source, rc).expect("the build folder is writable");
+    match Command::new("windres").arg(&source).arg("-O").arg("coff").arg("-o").arg(&object).status() {
+        Ok(s) if s.success() => println!("cargo:rustc-link-arg-bins={}", object.display()),
+        _ => println!("cargo:warning=windres didn't run, so drift.exe has no icon or manifest"),
+    }
+}

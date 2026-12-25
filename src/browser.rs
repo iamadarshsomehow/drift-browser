@@ -1,0 +1,2773 @@
+//! The browser itself: tabs, commands, what the engine reports, and what the settings do.
+
+use crate::{
+    address,
+    keys::{key_name, Combo, Shortcuts},
+    later, later_free,
+    layers::{self, flag, text, Drag, Input, Layer, Look, Scene, Stage, Which},
+    now,
+    prefs::Prefs,
+    say, scripts,
+    store::{self, bare, log, matches, SavedTab, Saver, Session, Store},
+    suggest, WM_SUGGESTED,
+};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::{
+    cell::Cell,
+    collections::HashSet,
+    ffi::c_void,
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{mpsc::Sender, Mutex},
+    time::{Duration, Instant},
+};
+use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
+use windows::{
+    core::{*, Error, Result},
+    Win32::{
+        Foundation::*,
+        Graphics::Gdi::*,
+        System::{Com::*, DataExchange::*, Memory::*, Ole::*, Registry::*, Threading::GetCurrentProcessId},
+        UI::{Controls::WM_MOUSELEAVE, HiDpi::GetDpiForWindow, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
+    },
+};
+
+/// Subscribes to one of the engine's events.
+macro_rules! on {
+    ($from:expr, $add:ident, $handler:ident, $f:expr) => {{
+        let mut token = 0;
+        $from.$add(&$handler::create(Box::new($f)), &mut token)?;
+    }};
+}
+
+const TIMER_STATE: usize = 1;
+const TIMER_SAVE: usize = 2;
+const TIMER_TICK: usize = 3;
+const TIMER_BLOCKER: usize = 4;
+const TIMER_UPGRADE: usize = 5;
+const TIMER_ENGINE: usize = 6;
+const TIMER_UI: usize = 7;
+const FRAME: Duration = Duration::from_millis(16);
+
+/// Answers from the thread that asks the search engine.
+static SUGGESTED: Mutex<Vec<(String, Vec<String>)>> = Mutex::new(vec![]);
+
+fn page() -> String {
+    // Inside a script element, only a closing tag could end the settings early.
+    let settings = include_str!("../data/settings.json").replace("</", "<\\/");
+    [
+        ("/*UI_CSS*/", include_str!("../ui/ui.css")),
+        ("/*SETTINGS_CSS*/", include_str!("../ui/settings.css")),
+        ("/*SETTINGS_JSON*/", &settings),
+        ("/*UI_JS*/", include_str!("../ui/ui.js")),
+        ("/*SETTINGS_JS*/", include_str!("../ui/settings.js")),
+    ]
+    .iter()
+    .fold(include_str!("../ui/index.html").to_string(), |page, (mark, part)| page.replacen(mark, part, 1))
+}
+
+/// What the interface may ask for. Anything else is dropped.
+#[derive(Deserialize)]
+#[serde(tag = "cmd", rename_all = "kebab-case")]
+enum Cmd {
+    Ready,
+    Regions { rects: Vec<Area> },
+    Activate { id: u32 },
+    Close { id: u32 },
+    Newtab,
+    Move { id: u32, to: usize },
+    Pin { id: u32 },
+    Tabmenu { id: u32, x: f64, y: f64 },
+    MenuPick { token: u32, id: Option<String> },
+    Answer { token: u32, yes: bool },
+    Back,
+    Forward,
+    Reload,
+    FieldOpen { mode: Mode },
+    FieldClose,
+    Suggest { query: String, mode: Mode },
+    Go { text: String, #[serde(default)] shift: Option<bool> },
+    GoUrl { url: String },
+    Float,
+    Read,
+    Hide,
+    ToggleBlocking,
+    Fold,
+    /// The column's edge being pulled. It is kept once it is let go.
+    Width { w: f64, #[serde(default)] done: bool },
+    Set { key: String, value: Value },
+    Reset { key: String },
+    Action { id: String },
+    Bind { id: String, keys: Option<String> },
+    Recording { on: bool },
+    SettingsOpen { #[serde(default)] page: Option<String> },
+    SettingsClose,
+    FocusPage,
+}
+
+#[derive(Deserialize)]
+struct Area {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Address,
+    Tabs,
+    History,
+}
+
+/// A window a page asked for, waiting for the tab that will be it.
+struct Popup(ICoreWebView2NewWindowRequestedEventArgs, ICoreWebView2Deferral);
+
+impl Drop for Popup {
+    fn drop(&mut self) {
+        _ = unsafe { self.1.Complete() };
+    }
+}
+
+/// An http address being tried over https: where to go back to, and who asked.
+struct Upgrade {
+    url: String,
+    since: Instant,
+    ours: bool,
+    from: String,
+}
+
+#[derive(Default)]
+struct Tab {
+    id: u32,
+    /// The address of the page really shown, as the engine says. Only while nothing is shown is it where the tab will go.
+    url: String,
+    title: String,
+    /// On its way, but not shown yet. Never put forward as the page's own address.
+    pending: Option<String>,
+    icon: Option<String>,
+    pinned: bool,
+    loading: bool,
+    /// The page has something to show.
+    painted: bool,
+    asleep: bool,
+    layer: Option<Layer>,
+    /// Which view this is, so news from one already gone is ignored. 0: none, not even on its way.
+    view: u32,
+    /// Where to go once the view and the ad blocker are there.
+    target: Option<String>,
+    popup: Option<Popup>,
+    /// Scripts being put in place. A page that started without them would miss them.
+    waits: u32,
+    /// Files still coming, which would stop if the view were closed.
+    files: Rc<Cell<u32>>,
+    seen: u64,
+    order: u64,
+    crashed: Option<Instant>,
+    script: Option<String>,
+    navigation: u64,
+    /// Drift started that navigation, not the page.
+    ours: bool,
+    /// What Drift last asked the engine for, until its navigation starts.
+    sent: Option<String>,
+    /// Between a page's start and its first content, when the engine's zoom isn't the user's doing.
+    starting: bool,
+    upgrade: Option<Upgrade>,
+    cleaned: Option<(String, Instant)>,
+}
+
+impl Tab {
+    fn host(&self) -> String {
+        address::host(&self.url)
+    }
+    fn blank(&self) -> bool {
+        self.url.is_empty()
+    }
+    /// Where it will be if nothing stops it.
+    fn going(&self) -> &str {
+        self.pending.as_deref().filter(|p| address::is_web(p)).unwrap_or(&self.url)
+    }
+    fn shown(&self) -> Option<&Layer> {
+        self.layer.as_ref().filter(|_| self.painted)
+    }
+}
+
+pub struct App {
+    hwnd: HWND,
+    folder: PathBuf,
+    saver: Saver,
+    prefs: Prefs,
+    keys: Shortcuts,
+    store: Store,
+
+    stage: Stage,
+    env: Option<ICoreWebView2Environment>,
+    /// The engine that died and all its views, held until its process is gone.
+    dying: Option<(ICoreWebView2Environment, Vec<Layer>)>,
+    engine_died: Option<Instant>,
+    ui: Option<Layer>,
+    ui_view: u32,
+    ui_ready: bool,
+    ui_crashed: Option<Instant>,
+    views: u32,
+
+    tabs: Vec<Tab>,
+    active: u32,
+    ids: u32,
+    order: u64,
+    closed: Vec<(String, String)>,
+    /// Views of closed tabs, kept until their files are down.
+    parked: Vec<(Layer, Rc<Cell<u32>>)>,
+
+    blocker: Option<ICoreWebView2BrowserExtension>,
+    /// Pages wait for the ad blocker, so the first one is covered too.
+    blocker_done: bool,
+    /// Hosts that turned out to have no https, until Drift closes.
+    http_only: HashSet<String>,
+
+    folded: bool,
+    settings: bool,
+    field: Option<Mode>,
+    /// The open field makes a new tab instead of moving this one.
+    field_new: bool,
+    recording: bool,
+    menu: Option<(u32, u32)>,
+    question: Option<(u32, Question)>,
+    tokens: u32,
+    asked: String,
+    rows: Vec<Value>,
+    suggest: Option<Sender<(String, String)>>,
+
+    floating: Option<u32>,
+    /// The video came out because Drift was left, and goes back in on return.
+    floated_away: bool,
+
+    scale: f64,
+    card: RECT,
+    regions: Vec<RECT>,
+    input: Input,
+    focus: Which,
+    /// The last press on a page: when, and whether its link should open behind.
+    press: Option<(Instant, bool)>,
+    page_full: bool,
+    window_full: bool,
+    before_full: Option<WINDOWPLACEMENT>,
+    minimized: bool,
+    /// The column's width while its edge is pulled.
+    side: Option<f64>,
+    /// The page a video was floated from without a click, and when. The engine takes that for a click of the user's.
+    lent: Option<(u32, Instant)>,
+
+    dirty: bool,
+    sent: Instant,
+    title: String,
+}
+
+fn seconds_since(at: Option<Instant>) -> f64 {
+    at.map_or(f64::MAX, |t| t.elapsed().as_secs_f64())
+}
+
+fn windows_is_dark() -> bool {
+    let (mut light, mut size) = (1u32, 4u32);
+    _ = unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"), w!("AppsUseLightTheme"), RRF_RT_REG_DWORD, None, Some(&mut light as *mut u32 as _), Some(&mut size))
+    };
+    light == 0
+}
+
+/// What a question on screen is about.
+#[derive(Clone, Copy, PartialEq)]
+enum Question {
+    Quit,
+    /// What of the engine's to clear, and whether Drift's own history goes too.
+    Clear(COREWEBVIEW2_BROWSING_DATA_KINDS, bool),
+}
+
+/// Runs outside any use of the app, which closing the window takes apart.
+fn close_window() {
+    later_free(|| {
+        if let Some(hwnd) = now(|a| a.hwnd) {
+            _ = unsafe { DestroyWindow(hwnd) };
+        }
+    });
+}
+
+impl App {
+    pub fn new(hwnd: HWND, folder: PathBuf, downloads: String) -> Result<Self> {
+        let saver = Saver::default();
+        let prefs = Prefs::load(folder.join("settings.json"), downloads, saver.clone());
+        Ok(Self {
+            hwnd,
+            keys: Shortcuts::load(&prefs.shortcuts),
+            store: Store::load(folder.clone(), saver.clone()),
+            prefs,
+            folder,
+            saver,
+            stage: Stage::new(hwnd)?,
+            env: None,
+            dying: None,
+            engine_died: None,
+            ui: None,
+            ui_view: 0,
+            ui_ready: false,
+            ui_crashed: None,
+            views: 0,
+            tabs: vec![],
+            active: 0,
+            ids: 0,
+            order: 0,
+            closed: vec![],
+            parked: vec![],
+            blocker: None,
+            blocker_done: false,
+            http_only: HashSet::new(),
+            folded: false,
+            settings: false,
+            field: None,
+            field_new: false,
+            recording: false,
+            menu: None,
+            question: None,
+            tokens: 0,
+            asked: String::new(),
+            rows: vec![],
+            suggest: None,
+            floating: None,
+            floated_away: false,
+            scale: 1.0,
+            card: RECT::default(),
+            regions: vec![],
+            input: Input::default(),
+            focus: Which::Ui,
+            press: None,
+            page_full: false,
+            window_full: false,
+            before_full: None,
+            minimized: false,
+            side: None,
+            lent: None,
+            dirty: false,
+            sent: Instant::now(),
+            title: String::new(),
+        })
+    }
+
+    /// Brings back the last session and starts the engine. Returns where the window goes, and whether it fills the screen.
+    pub fn start(&mut self) -> (WINDOWPLACEMENT, bool) {
+        let saved = self.store.session();
+        self.folded = saved.folded || self.prefs.on("sidebar.hides");
+        let fresh = self.prefs.on("start.fresh");
+        let life = self.life();
+        for t in saved.tabs {
+            if !t.pinned && (fresh || !t.active && life.is_some_and(|l| t.seen + l < store::now())) {
+                self.closed.push((t.url, t.title));
+                continue;
+            }
+            let id = self.add_tab(&t.url, if t.pinned { self.pins() } else { self.tabs.len() });
+            let tab = self.tab_mut(id);
+            (tab.title, tab.pinned, tab.seen) = (t.title, t.pinned, t.seen);
+            if t.active && !fresh {
+                self.active = id;
+            }
+        }
+        let first = if self.active == 0 { self.add_tab("", self.tabs.len()) } else { std::mem::take(&mut self.active) };
+        self.dress();
+        self.start_engine();
+        self.activate(first);
+        self.layout();
+        _ = layers::accept_drops(self.hwnd, |step, keys, at, effect| _ = now(|a| a.drag(step, keys, at, effect)));
+        self.timer(TIMER_TICK, 30_000);
+
+        unsafe {
+            let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+            let mut area = RECT::default();
+            _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut _ as _), Default::default());
+            let (w, h) = (area.right - area.left, area.bottom - area.top);
+            p.rcNormalPosition = RECT { left: area.left + w / 10, top: area.top + h / 12, right: area.left + w * 9 / 10, bottom: area.top + h * 11 / 12 };
+            p.showCmd = SW_HIDE.0 as u32;
+            if let Some(([x, y, w, h], _)) = saved.window {
+                let r = RECT { left: x, top: y, right: x.saturating_add(w), bottom: y.saturating_add(h) };
+                // Not on a screen that is no longer there.
+                if !MonitorFromRect(&r, MONITOR_DEFAULTTONULL).is_invalid() {
+                    p.rcNormalPosition = r;
+                }
+            }
+            (p, saved.window.is_some_and(|w| w.1))
+        }
+    }
+
+    fn timer(&self, id: usize, ms: u32) {
+        unsafe { SetTimer(Some(self.hwnd), id, ms, None) };
+    }
+
+    fn stop_timer(&self, id: usize) {
+        _ = unsafe { KillTimer(Some(self.hwnd), id) };
+    }
+
+    fn log(&self, what: &str, e: impl std::fmt::Display) {
+        log(Some(&self.folder), &format!("{what}: {e}"));
+    }
+
+    // ---------- The engine ----------
+
+    fn start_engine(&mut self) {
+        let options = CoreWebView2EnvironmentOptions::default();
+        unsafe { options.set_are_browser_extensions_enabled(true) };
+        let options: ICoreWebView2EnvironmentOptions = options.into();
+        let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(|error, env| {
+            later(move |a| match error.and(env.ok_or(E_POINTER.into())) {
+                Ok(env) => a.engine_ready(env),
+                Err(e) => a.no_engine(e),
+            });
+            Ok(())
+        }));
+        let data = HSTRING::from(self.folder.join("WebView2").as_os_str());
+        if let Err(e) = unsafe { CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &data, &options, &handler) } {
+            self.no_engine(e);
+        }
+    }
+
+    fn no_engine(&mut self, e: Error) {
+        self.log("engine", &e);
+        later_free(|| {
+            say("Drift needs the Microsoft Edge WebView2 Runtime, which couldn't be started. It comes with Windows 11 and can be downloaded from Microsoft.");
+            close_window();
+        });
+    }
+
+    fn engine_ready(&mut self, env: ICoreWebView2Environment) {
+        self.views += 1;
+        let view = self.views;
+        let watched = || -> Result<()> {
+            unsafe {
+                on!(env.cast::<ICoreWebView2Environment5>()?, add_BrowserProcessExited, BrowserProcessExitedEventHandler, move |_, _| {
+                    // Late news of an engine already replaced is not about this one.
+                    later(move |a| if a.dying.is_some() || a.ui_view == view { a.engine_exited() });
+                    Ok(())
+                })
+            };
+            Ok(())
+        };
+        if let Err(e) = watched() {
+            self.log("engine", e);
+        }
+        self.env = Some(env.clone());
+        self.ui_view = view;
+        let made = self.stage.create(&env, self.hwnd, true, move |layer| later(move |a| a.ui_made(view, layer)));
+        if let Err(e) = made {
+            self.no_engine(e);
+        }
+        let waiting: Vec<u32> = self.tabs.iter().filter(|t| t.target.is_some()).map(|t| t.id).collect();
+        for id in waiting {
+            self.make_view(id);
+        }
+    }
+
+    fn ui_made(&mut self, view: u32, layer: Result<Layer>) {
+        if view != self.ui_view {
+            return;
+        }
+        let ready = layer.and_then(|l| {
+            self.set_up_ui(&l, view)?;
+            Ok(l)
+        });
+        match ready {
+            Ok(l) => {
+                self.ui = Some(l);
+                self.apply_profile();
+                self.load_blocker();
+                self.layout();
+                self.focus_now();
+            }
+            Err(e) => self.no_engine(e),
+        }
+    }
+
+    fn set_up_ui(&self, l: &Layer, view: u32) -> Result<()> {
+        unsafe {
+            l.ctl.cast::<ICoreWebView2Controller2>()?.SetDefaultBackgroundColor(COREWEBVIEW2_COLOR::default())?;
+            let s = l.wv.Settings()?;
+            s.SetAreHostObjectsAllowed(false)?;
+            s.SetAreDevToolsEnabled(false)?;
+            s.SetIsStatusBarEnabled(false)?;
+            s.SetIsZoomControlEnabled(false)?;
+            s.SetAreDefaultScriptDialogsEnabled(false)?;
+            s.cast::<ICoreWebView2Settings3>()?.SetAreBrowserAcceleratorKeysEnabled(false)?;
+            s.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
+            s.cast::<ICoreWebView2Settings4>()?.SetIsPasswordAutosaveEnabled(false)?;
+            s.cast::<ICoreWebView2Settings5>()?.SetIsPinchZoomEnabled(false)?;
+            s.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
+
+            // It draws the one page it was given and can never leave it.
+            on!(l.wv, add_NavigationStarting, NavigationStartingEventHandler, move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let uri = text(|p| args.Uri(p));
+                if !uri.starts_with("data:text/html") && uri != "about:blank" {
+                    args.SetCancel(true)?;
+                }
+                Ok(())
+            });
+            on!(l.wv, add_NewWindowRequested, NewWindowRequestedEventHandler, |_, args| args.map_or(Ok(()), |a| a.SetHandled(true)));
+            on!(l.wv, add_WebMessageReceived, WebMessageReceivedEventHandler, move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let message = text(|p| args.WebMessageAsJson(p));
+                later(move |a| {
+                    if a.ui_view == view {
+                        match serde_json::from_str(&message) {
+                            Ok(cmd) => a.command(cmd),
+                            Err(e) => a.log("message", e),
+                        }
+                    }
+                });
+                Ok(())
+            });
+            on!(l.wv, add_ProcessFailed, ProcessFailedEventHandler, move |_, args| {
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                args.map_or(Ok(()), |a| a.ProcessFailedKind(&mut kind))?;
+                later(move |a| a.ui_failed(view, kind));
+                Ok(())
+            });
+            on!(l.ctl.cast::<ICoreWebView2Controller3>()?, add_RasterizationScaleChanged, RasterizationScaleChangedEventHandler, |_, _| {
+                later(|a| a.layout());
+                Ok(())
+            });
+            self.wire_input(l, Which::Ui)?;
+            l.wv.NavigateToString(&HSTRING::from(page()))?;
+            l.ctl.SetIsVisible(true)
+        }
+    }
+
+    fn wire_input(&self, l: &Layer, which: Which) -> Result<()> {
+        unsafe {
+            on!(l.comp, add_CursorChanged, CursorChangedEventHandler, |_, _| {
+                later(|a| _ = a.set_cursor());
+                Ok(())
+            });
+            on!(l.ctl, add_GotFocus, FocusChangedEventHandler, move |_, _| {
+                later(move |a| a.focus = which);
+                Ok(())
+            });
+            on!(l.ctl, add_AcceleratorKeyPressed, AcceleratorKeyPressedEventHandler, move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let mut kind = COREWEBVIEW2_KEY_EVENT_KIND::default();
+                args.KeyEventKind(&mut kind)?;
+                if kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                    return Ok(());
+                }
+                let (mut key, mut status) = (0, COREWEBVIEW2_PHYSICAL_KEY_STATUS::default());
+                args.VirtualKey(&mut key)?;
+                args.PhysicalKeyStatus(&mut status)?;
+                if now(|a| a.key(key, status.WasKeyDown.as_bool(), which)).unwrap_or(false) {
+                    args.SetHandled(true)?;
+                }
+                Ok(())
+            });
+        }
+        Ok(())
+    }
+
+    fn ui_failed(&mut self, view: u32, kind: COREWEBVIEW2_PROCESS_FAILED_KIND) {
+        if view != self.ui_view {
+            return;
+        }
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+            self.engine_gone();
+        } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+            (self.ui_ready, self.question, self.menu) = (false, None, None);
+            // One that dies at once again gets some time in between.
+            if seconds_since(self.ui_crashed.replace(Instant::now())) > 5.0 { self.load_ui() } else { self.timer(TIMER_UI, 5000) }
+        }
+    }
+
+    fn load_ui(&self) {
+        self.stop_timer(TIMER_UI);
+        if let Some(ui) = &self.ui {
+            _ = unsafe { ui.wv.NavigateToString(&HSTRING::from(page())) };
+        }
+    }
+
+    /// The engine's main process died. Its DLL still has news of that for every view on its way, and crashes if a view
+    /// is released first; a new engine started meanwhile would share the old one's remains. So the views are only set
+    /// aside here, and `engine_exited`, which comes when the process is really gone, releases them and starts anew.
+    fn engine_gone(&mut self) {
+        let Some(env) = self.env.take() else { return };
+        self.log("engine", "the browser process exited");
+        let mut old: Vec<Layer> = self.ui.take().into_iter().chain(self.parked.drain(..).map(|p| p.0)).collect();
+        old.extend(self.tabs.iter_mut().filter_map(unload));
+        self.dying = Some((env, old));
+        (self.ui_view, self.ui_ready, self.question, self.menu) = (0, false, None, None);
+        (self.blocker, self.blocker_done, self.floating) = (None, false, None);
+        self.stop_timer(TIMER_BLOCKER);
+        self.page_full = false;
+        self.update_full();
+        self.show();
+        // In case the engine never says so.
+        self.timer(TIMER_ENGINE, 5000);
+    }
+
+    fn engine_exited(&mut self) {
+        self.engine_gone();
+        if self.dying.take().is_none() {
+            return;
+        }
+        self.stop_timer(TIMER_ENGINE);
+        // A page that takes the whole engine down would do it again.
+        let again = seconds_since(self.engine_died.replace(Instant::now())) < 15.0;
+        self.start_engine();
+        let t = self.active();
+        if !t.blank() && !again {
+            let (id, url) = (t.id, t.url.clone());
+            self.open(id, &url);
+        }
+    }
+
+    /// Settings the engine keeps for every page at once.
+    fn apply_profile(&self) {
+        let Some(profile) = self.profile() else { return };
+        let look = match self.prefs.text("look").as_str() {
+            "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
+            "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
+            _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
+        };
+        // Balanced stops known trackers on sites never visited; strict stops most, and shortens what sites keep.
+        let trackers = if self.prefs.on("sites.keep") { COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_BALANCED } else { COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT };
+        let done = unsafe {
+            profile.SetPreferredColorScheme(look).and_then(|_| profile.SetDefaultDownloadFolderPath(&HSTRING::from(self.prefs.text("downloads")))).and_then(|_| profile.cast::<ICoreWebView2Profile3>()?.SetPreferredTrackingPreventionLevel(trackers))
+        };
+        if let Err(e) = done {
+            self.log("profile", e);
+        }
+    }
+
+    fn profile(&self) -> Option<ICoreWebView2Profile> {
+        unsafe { self.ui.as_ref()?.wv.cast::<ICoreWebView2_13>().ok()?.Profile().ok() }
+    }
+
+    // ---------- Ad blocking (uBlock Origin Lite, loaded as an extension) ----------
+
+    fn load_blocker(&mut self) {
+        self.timer(TIMER_BLOCKER, 8000);
+        let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(|error, list| {
+            let mut found = None;
+            if let (Ok(()), Some(list)) = (&error, &list) {
+                let mut n = 0;
+                unsafe { list.Count(&mut n)? };
+                found = (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()).find(|x| text(|p| unsafe { x.Name(p) }).starts_with("uBlock"));
+            }
+            later(move |a| match (error, found) {
+                (Err(e), _) => a.blocker_failed(e),
+                (_, Some(x)) => a.blocker_loaded(x, false),
+                _ if a.prefs.on("shield") => a.add_blocker(false),
+                _ => a.blocker_ready(),
+            });
+            Ok(())
+        }));
+        let asked = self.profile().ok_or(E_POINTER.into()).and_then(|p| unsafe { p.cast::<ICoreWebView2Profile7>()?.GetBrowserExtensions(&handler) });
+        if let Err(e) = asked {
+            self.blocker_failed(e);
+        }
+    }
+
+    fn add_blocker(&mut self, reload: bool) {
+        let folder = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("ublock"))).unwrap_or_default();
+        if !folder.join("manifest.json").is_file() {
+            self.log("ad blocking", "the ublock folder that belongs beside drift.exe is missing");
+            self.toast("Ad blocking is missing from this copy of Drift");
+            return self.blocker_ready();
+        }
+        let handler = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |error, x| {
+            later(move |a| match error.and(x.ok_or(E_POINTER.into())) {
+                Ok(x) => a.blocker_loaded(x, reload),
+                Err(e) => a.blocker_failed(e),
+            });
+            Ok(())
+        }));
+        let asked = self.profile().ok_or(E_POINTER.into()).and_then(|p| unsafe { p.cast::<ICoreWebView2Profile7>()?.AddBrowserExtension(&HSTRING::from(folder.as_os_str()), &handler) });
+        if let Err(e) = asked {
+            self.blocker_failed(e);
+        }
+    }
+
+    fn blocker_loaded(&mut self, x: ICoreWebView2BrowserExtension, reload: bool) {
+        let on = self.prefs.on("shield");
+        let right = flag(|p| unsafe { x.IsEnabled(p) }) == on;
+        self.blocker = Some(x);
+        if !right {
+            return self.enable_blocker(reload);
+        }
+        self.blocker_ready();
+        if reload {
+            self.reload();
+        }
+    }
+
+    fn enable_blocker(&mut self, reload: bool) {
+        let Some(x) = &self.blocker else { return };
+        let handler = BrowserExtensionEnableCompletedHandler::create(Box::new(move |error| {
+            later(move |a| match error {
+                Ok(()) => {
+                    a.blocker_ready();
+                    if reload {
+                        a.reload();
+                    }
+                }
+                Err(e) => a.blocker_failed(e),
+            });
+            Ok(())
+        }));
+        if let Err(e) = unsafe { x.Enable(self.prefs.on("shield"), &handler) } {
+            self.blocker_failed(e);
+        }
+    }
+
+    fn blocker_failed(&mut self, e: Error) {
+        self.log("ad blocking", e);
+        self.toast("Ad blocking couldn't start");
+        self.blocker_ready();
+    }
+
+    fn blocker_ready(&mut self) {
+        self.stop_timer(TIMER_BLOCKER);
+        self.blocker_done = true;
+        self.dirty = true;
+        for id in self.tabs.iter().map(|t| t.id).collect::<Vec<_>>() {
+            self.set_off(id);
+        }
+    }
+
+    fn shield_changed(&mut self) {
+        let on = self.prefs.on("shield");
+        self.toast(if on { "Ad blocking is on" } else { "Ad blocking is off" });
+        if self.blocker.is_some() {
+            self.enable_blocker(true);
+        } else if on && self.ui.is_some() {
+            self.add_blocker(true);
+        }
+    }
+
+    // ---------- Tabs ----------
+
+    fn tab(&self, id: u32) -> Option<&Tab> {
+        self.tabs.iter().find(|t| t.id == id)
+    }
+
+    // There is always at least one tab from `start` on. `message` and `command` turn away what comes before.
+
+    /// The tab, which the caller has just made or looked up.
+    fn tab_mut(&mut self, id: u32) -> &mut Tab {
+        let at = self.at(id);
+        &mut self.tabs[at]
+    }
+
+    fn at(&self, id: u32) -> usize {
+        self.tabs.iter().position(|t| t.id == id).unwrap_or(0)
+    }
+
+    fn active(&self) -> &Tab {
+        &self.tabs[self.at(self.active)]
+    }
+
+    /// The tab, if this is still the view it has.
+    fn seen_in(&mut self, id: u32, view: u32) -> Option<&mut Tab> {
+        self.tabs.iter_mut().find(|t| t.id == id && t.view == view)
+    }
+
+    fn pins(&self) -> usize {
+        self.tabs.iter().filter(|t| t.pinned).count()
+    }
+
+    fn add_tab(&mut self, url: &str, at: usize) -> u32 {
+        self.ids += 1;
+        let icon = self.store.icon(&address::host(url));
+        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), ..Default::default() });
+        self.dirty = true;
+        self.ids
+    }
+
+    /// Where a new tab goes: a link's beside its page, another where the settings say.
+    fn place(&self, link_from: Option<u32>) -> usize {
+        let after = |id| (self.at(id) + 1).max(self.pins());
+        match self.prefs.text("tabs.newPlace").as_str() {
+            "top" => self.pins(),
+            "end" => self.tabs.len(),
+            _ => match link_from {
+                Some(id) => after(id),
+                None if self.prefs.on("tabs.newAfterCurrent") && self.active != 0 => after(self.active),
+                None => self.tabs.len(),
+            },
+        }
+    }
+
+    fn new_tab(&mut self) {
+        let blank = self.tabs.iter().find(|t| t.blank()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
+        let id = blank.unwrap_or_else(|| {
+            let at = self.place(None);
+            self.add_tab("", at)
+        });
+        self.activate(id);
+    }
+
+    /// Ctrl+T and the New tab row.
+    fn new_tab_key(&mut self) {
+        if self.prefs.on("newtab.floating") && !self.active().blank() { self.open_field(Mode::Address, true) } else { self.new_tab() }
+    }
+
+    fn activate(&mut self, id: u32) {
+        if self.tab(id).is_none() {
+            return;
+        }
+        let last = std::mem::replace(&mut self.active, id);
+        let time = store::now();
+        if last != id {
+            if self.page_full {
+                self.page_full = false;
+                self.update_full();
+            }
+            if self.tab(last).is_some() {
+                self.tab_mut(last).seen = time;
+                self.leave_video(last);
+            }
+            if self.floating == Some(id) {
+                self.floating = None;
+                self.eval(id, scripts::UNFLOAT, |_, _| {});
+            }
+        }
+        self.order += 1;
+        let order = self.order;
+        let t = self.tab_mut(id);
+        (t.seen, t.order) = (time, order);
+        let (blank, unloaded, url) = (t.blank(), t.view == 0, t.url.clone());
+        self.settings = false;
+        self.field = None;
+        self.field_new = false;
+        self.send(json!({"type": "field", "open": false, "mode": "address", "text": "", "select": false}));
+        if unloaded && !blank {
+            self.open(id, &url);
+        }
+        self.show();
+        self.focus_now();
+        self.save_soon();
+    }
+
+    fn close(&mut self, id: u32) {
+        let Some(t) = self.tab(id) else { return };
+        let (at, pinned, blank) = (self.at(id), t.pinned, t.blank());
+        let page = (t.url.clone(), t.title.clone());
+        if self.floating == Some(id) {
+            self.floating = None;
+        }
+        let back = Some(()).filter(|_| self.prefs.on("tabs.closeGoesBack")).and_then(|_| self.tabs.iter().filter(|t| t.id != id && t.order > 0).max_by_key(|t| t.order)).map(|t| t.id);
+        if pinned {
+            // A pin stays in the column. Closing it only puts its page away.
+            if id == self.active {
+                match back.or_else(|| self.tabs.iter().find(|t| !t.pinned).map(|t| t.id)) {
+                    Some(other) => self.activate(other),
+                    None => self.new_tab(),
+                }
+            }
+            let mut t = self.tabs.remove(at);
+            self.park(&mut t);
+            self.tabs.insert(at, t);
+            self.dirty = true;
+            return;
+        }
+        if blank && self.tabs.len() - self.pins() == 1 {
+            // The last, empty tab.
+            if !self.prefs.on("tabs.keepWindow") {
+                self.quit();
+            }
+            return;
+        }
+        if address::is_web(&page.0) {
+            self.closed.push(page);
+        }
+        let mut gone = self.tabs.remove(at);
+        self.park(&mut gone);
+        self.dirty = true;
+        if id == self.active {
+            match back.or_else(|| self.tabs.get(at.min(self.tabs.len().saturating_sub(1))).filter(|t| !t.pinned).map(|t| t.id)) {
+                Some(next) => self.activate(next),
+                None => self.new_tab(),
+            }
+        }
+        self.save_soon();
+    }
+
+    /// Puts a page away, but lets its files finish.
+    fn park(&mut self, t: &mut Tab) {
+        let files = std::mem::take(&mut t.files);
+        if let Some(l) = unload(t).filter(|_| files.get() > 0) {
+            _ = unsafe { l.ctl.SetIsVisible(false) };
+            self.parked.push((l, files));
+        }
+    }
+
+    fn quit(&self) {
+        _ = unsafe { PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    }
+
+    /// Closes the window, after a question if there is a reason to ask one.
+    pub fn close_asked(&mut self) {
+        let busy = self.parked.iter().map(|p| &p.1).chain(self.tabs.iter().map(|t| &t.files)).any(|f| f.get() > 0);
+        // An interface that is down can't ask.
+        if !self.ui_ready || !busy && !self.prefs.on("quit.confirm") {
+            return close_window();
+        }
+        if unsafe { IsIconic(self.hwnd) }.as_bool() {
+            _ = unsafe { ShowWindow(self.hwnd, SW_RESTORE) };
+        }
+        self.ask(Question::Quit, "Quit Drift?", if busy { "A file is still downloading, and would stop." } else { "Your tabs come back next time." }, "Quit");
+    }
+
+    fn ask(&mut self, about: Question, title: &str, detail: &str, yes: &str) {
+        self.tokens += 1;
+        self.question = Some((self.tokens, about));
+        self.send(json!({"type": "ask", "token": self.tokens, "title": title, "detail": detail, "yes": yes}));
+        self.focus_ui();
+    }
+
+    fn answered(&mut self, token: u32, yes: bool) {
+        let Some((_, about)) = self.question.take_if(|q| q.0 == token) else { return };
+        match about {
+            Question::Quit if yes => return close_window(),
+            Question::Clear(kinds, history) if yes => self.clear(kinds, history),
+            _ => {}
+        }
+        self.focus_now();
+    }
+
+    fn reopen(&mut self) {
+        let Some((url, title)) = self.closed.pop() else { return self.toast("No closed tab to bring back") };
+        let at = self.tabs.len();
+        let id = self.add_tab(&url, at);
+        self.tab_mut(id).title = title;
+        self.activate(id);
+    }
+
+    fn step(&mut self, by: usize) {
+        let next = self.tabs[(self.at(self.active) + by) % self.tabs.len()].id;
+        self.activate(next);
+    }
+
+    fn pin(&mut self, id: u32) {
+        if self.tab(id).is_none_or(|t| t.blank()) {
+            return;
+        }
+        let mut t = self.tabs.remove(self.at(id));
+        t.pinned = !t.pinned;
+        self.tabs.insert(self.pins(), t);
+        self.dirty = true;
+        self.save_soon();
+    }
+
+    fn move_tab(&mut self, id: u32, to: usize) {
+        let Some(t) = self.tab(id) else { return };
+        let (pinned, pins) = (t.pinned, self.pins());
+        let (low, high) = if pinned { (0, pins - 1) } else { (pins, self.tabs.len() - 1) };
+        let t = self.tabs.remove(self.at(id));
+        self.tabs.insert(to.clamp(low, high), t);
+        self.dirty = true;
+        self.save_soon();
+    }
+
+    fn duplicate(&mut self, id: u32) {
+        let Some(t) = self.tab(id).filter(|t| !t.blank()) else { return };
+        let (url, title, at) = (t.url.clone(), t.title.clone(), (self.at(id) + 1).max(self.pins()));
+        let copy = self.add_tab(&url, at);
+        self.tab_mut(copy).title = title;
+        self.activate(copy);
+    }
+
+    fn close_others(&mut self, id: u32) {
+        for other in self.tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect::<Vec<_>>() {
+            self.close(other);
+        }
+        self.activate(id);
+    }
+
+    fn copy_address(&mut self, id: u32) {
+        let Some(t) = self.tab(id).filter(|t| !t.blank()) else { return };
+        let done = copy(self.hwnd, &t.url);
+        self.toast(if done.is_ok() { "Address copied" } else { "The clipboard is busy. Try again." });
+    }
+
+    fn tab_menu(&mut self, id: u32, x: f64, y: f64) {
+        let Some(t) = self.tab(id) else { return };
+        let mut items = vec![];
+        if !t.blank() {
+            items.extend([json!({"id": "pin", "label": if t.pinned { "Unpin" } else { "Pin" }}), json!({"id": "duplicate", "label": "Duplicate"}), json!({"id": "copy", "label": "Copy address"}), json!({"sep": true})]);
+        }
+        if self.tabs.iter().any(|o| o.id != id && !o.pinned) {
+            items.push(json!({"id": "others", "label": "Close other tabs"}));
+        }
+        items.push(json!({"id": "close", "label": if t.pinned { "Put page away" } else { "Close" }}));
+        self.tokens += 1;
+        self.menu = Some((self.tokens, id));
+        self.send(json!({"type": "menu", "x": x, "y": y, "items": items, "token": self.tokens}));
+        self.focus_ui();
+    }
+
+    fn menu_picked(&mut self, token: u32, pick: Option<String>) {
+        let Some((_, id)) = self.menu.take_if(|m| m.0 == token) else { return };
+        match pick.as_deref() {
+            Some("pin") => self.pin(id),
+            Some("duplicate") => self.duplicate(id),
+            Some("copy") => self.copy_address(id),
+            Some("others") => self.close_others(id),
+            Some("close") => self.close(id),
+            _ => {}
+        }
+        self.focus_now();
+    }
+
+    // ---------- Pages ----------
+
+    fn open(&mut self, id: u32, url: &str) {
+        let icon = self.store.icon(&address::host(url));
+        let t = self.tab_mut(id);
+        // A page on screen keeps its name until the next one is there.
+        if !t.painted {
+            if t.url != url {
+                t.title.clear();
+            }
+            (t.url, t.icon) = (url.into(), icon);
+        }
+        (t.loading, t.target, t.pending, t.upgrade) = (true, Some(url.into()), Some(url.into()), None);
+        self.dirty = true;
+        if self.active == id {
+            self.settings = false;
+        }
+        self.save_soon();
+        self.make_view(id);
+        self.set_off(id);
+    }
+
+    fn make_view(&mut self, id: u32) {
+        let Some(env) = self.env.clone() else { return };
+        if self.tab(id).is_none_or(|t| t.view != 0) {
+            return;
+        }
+        self.views += 1;
+        let view = self.views;
+        self.tab_mut(id).view = view;
+        if let Err(e) = self.stage.create(&env, self.hwnd, false, move |layer| later(move |a| a.view_made(id, view, layer))) {
+            self.page_failed(id, e);
+        }
+    }
+
+    fn view_made(&mut self, id: u32, view: u32, layer: Result<Layer>) {
+        if self.seen_in(id, view).is_none() {
+            return;
+        }
+        let ready = layer.and_then(|l| {
+            self.set_up_page(&l, id, view)?;
+            Ok(l)
+        });
+        match ready {
+            Ok(l) => {
+                let t = self.tab_mut(id);
+                (t.layer, t.script, t.waits) = (Some(l), None, 0);
+                self.page_script(id);
+                self.key_script(id);
+                self.zoom_page(id);
+                self.show();
+                self.set_off(id);
+                if id == self.active {
+                    self.focus_now();
+                }
+            }
+            Err(e) => {
+                unload(self.tab_mut(id));
+                self.page_failed(id, e);
+            }
+        }
+    }
+
+    fn page_failed(&mut self, id: u32, e: Error) {
+        self.log("page", e);
+        let t = self.tab_mut(id);
+        (t.loading, t.target, t.popup, t.pending) = (false, None, None, None);
+        self.dirty = true;
+        self.toast("This page couldn't be opened. Press F5 to try again.");
+    }
+
+    /// Goes where the tab was told to, once everything is there.
+    fn set_off(&mut self, id: u32) {
+        if !self.blocker_done {
+            return;
+        }
+        let Some(t) = self.tabs.iter_mut().find(|t| t.id == id && t.layer.is_some() && t.waits == 0) else { return };
+        let Some(l) = &t.layer else { return };
+        let done = if let Some(popup) = t.popup.take() {
+            t.target = None;
+            // Handing over the new view keeps the link to the opener, which sign-in windows need.
+            unsafe { popup.0.SetNewWindow(&l.wv) }
+        } else if let Some(url) = t.target.take() {
+            t.sent = Some(url.clone());
+            unsafe { l.wv.Navigate(&HSTRING::from(url)) }
+        } else {
+            return;
+        };
+        if let Err(e) = done {
+            self.page_failed(id, e);
+        }
+    }
+
+    fn set_up_page(&self, l: &Layer, id: u32, view: u32) -> Result<()> {
+        unsafe {
+            let s = l.wv.Settings()?;
+            s.SetAreHostObjectsAllowed(false)?;
+            s.SetIsWebMessageEnabled(false)?;
+            s.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
+            s.cast::<ICoreWebView2Settings4>()?.SetIsPasswordAutosaveEnabled(false)?;
+
+            on!(l.wv, add_NavigationStarting, NavigationStartingEventHandler, move |_, args| {
+                args.map_or(Ok(()), |args| now(|a| a.starting(id, view, &args)).unwrap_or(Ok(())))
+            });
+            on!(l.wv, add_ContentLoading, ContentLoadingEventHandler, move |wv, args| {
+                let (Some(wv), Some(args)) = (wv, args) else { return Ok(()) };
+                let mut navigation = 0;
+                args.NavigationId(&mut navigation)?;
+                let error = flag(|p| args.IsErrorPage(p));
+                let (url, title) = (text(|p| wv.Source(p)), text(|p| wv.DocumentTitle(p)));
+                later(move |a| a.content(id, view, navigation, error, url, title));
+                Ok(())
+            });
+            on!(l.wv, add_NavigationCompleted, NavigationCompletedEventHandler, move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let (mut navigation, mut status) = (0, COREWEBVIEW2_WEB_ERROR_STATUS::default());
+                args.NavigationId(&mut navigation)?;
+                args.WebErrorStatus(&mut status)?;
+                let ok = flag(|p| args.IsSuccess(p));
+                later(move |a| a.completed(id, view, navigation, ok, status));
+                Ok(())
+            });
+            on!(l.wv, add_SourceChanged, SourceChangedEventHandler, move |wv, args| {
+                let url = wv.map(|w| text(|p| w.Source(p))).unwrap_or_default();
+                let new = args.is_some_and(|a| flag(|p| a.IsNewDocument(p)));
+                later(move |a| a.moved(id, view, url, new));
+                Ok(())
+            });
+            on!(l.wv, add_DocumentTitleChanged, DocumentTitleChangedEventHandler, move |wv, _| {
+                let title = wv.map(|w| text(|p| w.DocumentTitle(p))).unwrap_or_default();
+                later(move |a| {
+                    let Some(t) = a.seen_in(id, view) else { return };
+                    t.title = given(title, &t.url);
+                    let (url, title) = (t.url.clone(), t.title.clone());
+                    a.store.remember(&url, &title, false);
+                    a.dirty = true;
+                    a.save_soon();
+                });
+                Ok(())
+            });
+            on!(l.wv, add_HistoryChanged, HistoryChangedEventHandler, |_, _| {
+                later(|a| a.dirty = true);
+                Ok(())
+            });
+            on!(l.wv.cast::<ICoreWebView2_15>()?, add_FaviconChanged, FaviconChangedEventHandler, move |_, _| {
+                later(move |a| a.load_icon(id, view));
+                Ok(())
+            });
+            on!(l.wv, add_ContainsFullScreenElementChanged, ContainsFullScreenElementChangedEventHandler, move |wv, _| {
+                let full = wv.is_some_and(|w| flag(|p| w.ContainsFullScreenElement(p)));
+                later(move |a| {
+                    if a.active == id && a.seen_in(id, view).is_some() {
+                        a.page_full = full;
+                        a.update_full();
+                    }
+                });
+                Ok(())
+            });
+            on!(l.wv, add_WindowCloseRequested, WindowCloseRequestedEventHandler, move |_, _| {
+                later(move |a| {
+                    if a.seen_in(id, view).is_some() {
+                        a.close(id);
+                    }
+                });
+                Ok(())
+            });
+            on!(l.wv, add_NewWindowRequested, NewWindowRequestedEventHandler, move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                args.SetHandled(true)?;
+                now(|a| a.popup(id, &args)).unwrap_or(Ok(()))
+            });
+            on!(l.wv, add_ProcessFailed, ProcessFailedEventHandler, move |_, args| {
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                args.map_or(Ok(()), |a| a.ProcessFailedKind(&mut kind))?;
+                later(move |a| a.crashed(id, view, kind));
+                Ok(())
+            });
+            on!(l.wv.cast::<ICoreWebView2_4>()?, add_DownloadStarting, DownloadStartingEventHandler, move |_, args| {
+                args.map_or(Ok(()), |args| now(|a| a.download(id, &args)).unwrap_or(Ok(())))
+            });
+            on!(l.wv, add_WebResourceRequested, WebResourceRequestedEventHandler, |_, args| {
+                args.map_or(Ok(()), |args| args.Request()?.Headers()?.SetHeader(w!("Sec-GPC"), w!("1")))
+            });
+            on!(l.ctl, add_ZoomFactorChanged, ZoomFactorChangedEventHandler, move |_, _| {
+                later(move |a| a.zoomed(id, view));
+                Ok(())
+            });
+            on!(l.wv.GetDevToolsProtocolEventReceiver(w!("Runtime.bindingCalled"))?, add_DevToolsProtocolEventReceived, DevToolsProtocolEventReceivedEventHandler, move |_, args| {
+                let said: Value = args.and_then(|a| serde_json::from_str(&text(|p| a.ParameterObjectAsJson(p))).ok()).unwrap_or_default();
+                if let ("driftKey", Some(key)) = (said["name"].as_str().unwrap_or(""), said["payload"].as_str().map(String::from)) {
+                    later(move |a| {
+                        if a.active == id {
+                            a.single_key(&key);
+                        }
+                    });
+                }
+                Ok(())
+            });
+            self.wire_input(l, Which::Page)
+        }
+    }
+
+    /// A page is about to load. The place to clean its address and to try https.
+    ///
+    /// The engine can't change an address, only refuse it, so the new one has to be asked for again. If Drift did that
+    /// for a page, the site would take it for an address the user typed, and trust it as such. So what a page asked for
+    /// is asked for by that page again, and left alone when that page belongs to the site it leads to: someone else,
+    /// like the page that opened it, may have been the one who asked.
+    fn starting(&mut self, id: u32, view: u32, args: &ICoreWebView2NavigationStartingEventArgs) -> Result<()> {
+        let (clean, secure) = (self.prefs.on("privacy.clickIDs"), self.prefs.on("privacy.httpsFirst"));
+        let url = text(|p| unsafe { args.Uri(p) });
+        let host = address::host(&url);
+        let (mut navigation, mut kind) = (0, COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT);
+        // Something being sent, like a form, must go where it was sent.
+        let (sends, redirected) = unsafe {
+            args.NavigationId(&mut navigation)?;
+            _ = args.cast::<ICoreWebView2NavigationStartingEventArgs3>().and_then(|a| a.NavigationKind(&mut kind));
+            (flag(|p| args.RequestHeaders().and_then(|h| h.Contains(w!("Content-Type"), p))), flag(|p| args.IsRedirected(p)))
+        };
+        let given_up = self.http_only.contains(&host);
+        let Some(t) = self.seen_in(id, view) else { return Ok(()) };
+        let ours = if redirected && t.navigation == navigation { t.ours } else { t.sent.take_if(|s| address::split(s) == address::split(&url)).is_some() };
+        let page = t.layer.as_ref().map(|l| text(|p| unsafe { l.wv.Source(p) })).unwrap_or_default();
+        let from = address::host(&page);
+        let may = ours || page.is_empty() || page == "about:blank" || address::is_web(&page) && !address::related(&from, &host);
+        if t.upgrade.as_ref().is_some_and(|u| address::host(&u.url) != host) {
+            t.upgrade = None;
+        }
+        if !sends && may && kind == COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT && address::is_web(&url) {
+            let mut instead = None;
+            if let Some(c) = clean.then(|| address::without_click_ids(&url)).flatten() {
+                // A site that puts them straight back is let have them.
+                if !t.cleaned.as_ref().is_some_and(|(u, at)| *u == c && at.elapsed().as_secs() < 10) {
+                    t.cleaned = Some((c.clone(), Instant::now()));
+                    instead = Some(c);
+                }
+            }
+            let to = instead.clone().unwrap_or_else(|| url.clone());
+            if secure && !given_up && !address::is_local(&host) && address::split(&to).is_some_and(|s| s.0 == "http") {
+                if t.upgrade.take().is_some() {
+                    // https sent us back to http.
+                    self.http_only.insert(host);
+                } else {
+                    t.upgrade = Some(Upgrade { url: to.clone(), since: Instant::now(), ours, from: from.clone() });
+                    instead = Some(format!("https{}", &to[4..]));
+                    self.timer(TIMER_UPGRADE, 1000);
+                }
+            }
+            if let Some(to) = instead.filter(|to| address::is_web(to)) {
+                unsafe { args.SetCancel(true)? };
+                // What the engine says about the refused one is no news.
+                let t = self.tab_mut(id);
+                (t.navigation, t.loading, t.pending) = (0, true, Some(to.clone()));
+                later(move |a| {
+                    if a.seen_in(id, view).is_some() {
+                        a.ask_again(id, to, ours, from);
+                    }
+                });
+                return Ok(());
+            }
+        }
+        let Some(t) = self.seen_in(id, view) else { return Ok(()) };
+        (t.navigation, t.ours, t.loading, t.starting) = (navigation, ours, true, true);
+        // What a form sends can't be asked for a second time.
+        t.pending = (!sends).then_some(url);
+        self.dirty = true;
+        Ok(())
+    }
+
+    /// Asks for another address in place of one that was refused, in the name of whoever asked for that one.
+    /// `from` is the host of the page that did.
+    fn ask_again(&mut self, id: u32, to: String, ours: bool, from: String) {
+        let Some(t) = self.tabs.iter_mut().find(|t| t.id == id && t.pending.as_ref() == Some(&to)) else { return };
+        let Some(l) = &t.layer else { return };
+        // The engine ignores an address it is already on its way to, and lets no script run in a page being left.
+        t.navigation = 0;
+        _ = unsafe { l.wv.Stop() };
+        if ours {
+            t.sent = Some(to.clone());
+            _ = unsafe { l.wv.Navigate(&HSTRING::from(to)) };
+            return;
+        }
+        let view = t.view;
+        self.eval(id, &scripts::leave_for(&to, &from), move |a, said| {
+            if said.as_deref() != Some("left") && a.seen_in(id, view).is_some_and(|t| t.pending.as_ref() == Some(&to)) {
+                a.stayed(id);
+            }
+        });
+    }
+
+    /// The new page is there: from here on the tab bears its address and its name, and no other.
+    fn content(&mut self, id: u32, view: u32, navigation: u64, error: bool, url: String, title: String) {
+        let Some(t) = self.seen_in(id, view) else { return };
+        let awaited = t.navigation == navigation;
+        // The empty page every view starts with.
+        if url == "about:blank" && !awaited && !t.painted && t.pending.is_some() {
+            return;
+        }
+        (t.painted, t.starting) = (true, false);
+        if awaited {
+            t.pending = None;
+            if !error {
+                t.upgrade = None;
+            }
+        }
+        if !url.is_empty() {
+            t.title = given(title, &url);
+            self.arrived(id, url);
+        }
+        self.zoom_page(id);
+        if id == self.active {
+            self.show();
+            self.focus_now();
+        }
+        self.dirty = true;
+    }
+
+    fn completed(&mut self, id: u32, view: u32, navigation: u64, ok: bool, status: COREWEBVIEW2_WEB_ERROR_STATUS) {
+        let Some(t) = self.seen_in(id, view) else { return };
+        // One that was replaced says so too, after the next has begun.
+        if t.navigation != navigation {
+            return;
+        }
+        (t.loading, t.starting, t.pending) = (false, false, None);
+        let (url, title) = (t.url.clone(), t.title.clone());
+        self.dirty = true;
+        if ok {
+            self.store.remember(&url, &title, true);
+            self.save_soon();
+        } else if status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+            self.stayed(id);
+        } else if ![COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED, COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED].contains(&status) {
+            self.without_https(id);
+        }
+    }
+
+    /// The tab went nowhere after all, as when a link turns out to be a file: it shows the page it still has.
+    fn stayed(&mut self, id: u32) {
+        let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
+        (t.loading, t.starting, t.pending, t.sent, t.target, t.upgrade) = (false, false, None, None, None, None);
+        self.dirty = true;
+        let Some(l) = t.layer.as_ref().filter(|_| t.painted) else { return };
+        let (url, title) = unsafe { (text(|p| l.wv.Source(p)), text(|p| l.wv.DocumentTitle(p))) };
+        if !url.is_empty() {
+            t.title = given(title, &url);
+            self.arrived(id, url);
+        }
+    }
+
+    /// The site has no https after all: the page loads as asked.
+    fn without_https(&mut self, id: u32) {
+        let Some(u) = self.tab_mut(id).upgrade.take() else { return };
+        self.http_only.insert(address::host(&u.url));
+        let t = self.tab_mut(id);
+        (t.loading, t.pending) = (true, Some(u.url.clone()));
+        self.dirty = true;
+        self.ask_again(id, u.url, u.ours, u.from);
+    }
+
+    fn moved(&mut self, id: u32, view: u32, url: String, new: bool) {
+        let Some(t) = self.seen_in(id, view) else { return };
+        if url.is_empty() || url == "about:blank" && !t.painted {
+            return;
+        }
+        if new {
+            t.title.clear();
+        }
+        self.arrived(id, url);
+    }
+
+    fn arrived(&mut self, id: u32, url: String) {
+        let icon = self.store.icon(&address::host(&url));
+        let t = self.tab_mut(id);
+        if t.host() != address::host(&url) || t.icon.is_none() {
+            t.icon = icon;
+        }
+        t.url = url;
+        self.dirty = true;
+        self.save_soon();
+    }
+
+    fn crashed(&mut self, id: u32, view: u32, kind: COREWEBVIEW2_PROCESS_FAILED_KIND) {
+        let Some(t) = self.seen_in(id, view) else { return };
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+            self.engine_gone();
+        } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+            let again = seconds_since(t.crashed) < 15.0;
+            t.crashed = Some(Instant::now());
+            t.loading = false;
+            self.dirty = true;
+            if again {
+                self.toast("This page keeps crashing. Press F5 to try again.");
+            } else if let Some(l) = &self.tab_mut(id).layer {
+                _ = unsafe { l.wv.Reload() };
+            }
+        }
+    }
+
+    fn popup(&mut self, opener: u32, args: &ICoreWebView2NewWindowRequestedEventArgs) -> Result<()> {
+        let clicked = self.press.map(|p| p.0);
+        let lent = self.lent.is_some_and(|(id, at)| id == opener && at.elapsed().as_secs() < 6 && clicked.is_none_or(|c| c < at));
+        // Nobody clicks in a page that isn't on screen.
+        if opener != self.active || lent || !flag(|p| unsafe { args.IsUserInitiated(p) }) {
+            if opener == self.active {
+                self.toast("Popup blocked");
+            }
+            return Ok(());
+        }
+        let behind = self.press.is_some_and(|(at, behind)| behind && at.elapsed().as_secs() < 2);
+        let url = text(|p| unsafe { args.Uri(p) });
+        let at = self.place(Some(opener));
+        let web = address::is_web(&url);
+        if behind && web && self.prefs.on("tabs.lazy") {
+            self.add_tab(&url, at);
+            self.save_soon();
+            return Ok(());
+        }
+        // Until the page is there, the one that asked for it can fill the window, so it bears no other name.
+        let id = self.add_tab("about:blank", at);
+        let deferral = unsafe { args.GetDeferral()? };
+        let t = self.tab_mut(id);
+        t.popup = Some(Popup(args.clone(), deferral));
+        (t.loading, t.pending) = (true, web.then_some(url));
+        self.save_soon();
+        self.make_view(id);
+        if !behind {
+            self.activate(id);
+        }
+        Ok(())
+    }
+
+    fn load_icon(&mut self, id: u32, view: u32) {
+        let Some(t) = self.seen_in(id, view) else { return };
+        let host = t.host();
+        let Some(wv) = t.layer.as_ref().and_then(|l| l.wv.cast::<ICoreWebView2_15>().ok()).filter(|_| !host.is_empty()) else { return };
+        if text(|p| unsafe { wv.FaviconUri(p) }).is_empty() {
+            return;
+        }
+        let handler = GetFaviconCompletedHandler::create(Box::new(move |error, stream| {
+            error?;
+            let png = stream.map(|s| read_all(&s)).unwrap_or_default();
+            later(move |a| {
+                let Some(url) = store::data_url(&png) else { return };
+                let Some(t) = a.seen_in(id, view).filter(|t| t.host() == host) else { return };
+                t.icon = Some(url);
+                a.store.keep_icon(&host, png);
+                a.dirty = true;
+            });
+            Ok(())
+        }));
+        _ = unsafe { wv.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &handler) };
+    }
+
+    fn download(&mut self, id: u32, args: &ICoreWebView2DownloadStartingEventArgs) -> Result<()> {
+        let Some(t) = self.tab(id) else { return Ok(()) };
+        let files = t.files.clone();
+        files.set(files.get() + 1);
+        // One that was cut off can go on again.
+        let counted = Cell::new(true);
+        // A tab that was only opened for the file has nothing to show.
+        let empty = !t.painted && !t.pinned;
+        later(move |a| if empty { a.close(id) } else { a.stayed(id) });
+        let done = move |file: ICoreWebView2DownloadOperation| {
+            let mut state = COREWEBVIEW2_DOWNLOAD_STATE::default();
+            unsafe { file.State(&mut state)? };
+            let coming = state == COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS;
+            if counted.replace(coming) == coming {
+                return Ok(());
+            }
+            files.set(if coming { files.get() + 1 } else { files.get().saturating_sub(1) });
+            if !coming {
+                let path = text(|p| unsafe { file.ResultFilePath(p) });
+                later(move |a| {
+                    a.parked.retain(|p| p.1.get() > 0);
+                    if state == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED {
+                        a.toast(&format!("Saved {}", Path::new(&path).file_name().unwrap_or_default().to_string_lossy()));
+                    }
+                });
+            }
+            Ok(())
+        };
+        unsafe { on!(args.DownloadOperation()?, add_StateChanged, StateChangedEventHandler, move |file, _| file.map_or(Ok(()), &done)) };
+        if self.prefs.on("downloads.ask") {
+            let (args, deferral, hwnd) = (args.clone(), unsafe { args.GetDeferral()? }, self.hwnd);
+            later_free(move || {
+                let path = text(|p| unsafe { args.ResultFilePath(p) });
+                _ = unsafe {
+                    match choose(hwnd, Some(Path::new(&path))) {
+                        Some(to) => args.SetResultFilePath(&HSTRING::from(to)),
+                        None => args.SetCancel(true),
+                    }
+                };
+                _ = unsafe { deferral.Complete() };
+            });
+        }
+        Ok(())
+    }
+
+    /// Runs a script in a page and hands on its text result. It runs in a world of its own, so the page can't change
+    /// what it does, and it doesn't pass for a click, which would let the page open windows.
+    fn eval(&self, id: u32, script: &str, then: impl FnOnce(&mut App, Option<String>) + 'static) {
+        self.eval_as(id, script, false, then);
+    }
+
+    fn eval_as(&self, id: u32, script: &str, clicked: bool, then: impl FnOnce(&mut App, Option<String>) + 'static) {
+        let Some((view, l)) = self.tab(id).and_then(|t| Some((t.view, t.layer.as_ref()?))) else { return later(|a| then(a, None)) };
+        let still = move |a: &App| a.tab(id).filter(|t| t.view == view).and_then(|t| t.layer.as_ref()).map(|l| l.wv.clone());
+        let script = script.to_string();
+        _ = self.devtools(&l.wv, "Page.getFrameTree", json!({}), move |a, tree| {
+            let Some(wv) = still(a) else { return then(a, None) };
+            let world = json!({"frameId": tree["frameTree"]["frame"]["id"], "worldName": "drift-tools"});
+            _ = a.devtools(&wv, "Page.createIsolatedWorld", world, move |a, made| {
+                let (Some(wv), Some(world)) = (still(a), made["executionContextId"].as_i64()) else { return then(a, None) };
+                let args = json!({"expression": script, "contextId": world, "userGesture": clicked, "awaitPromise": true, "returnByValue": true});
+                _ = a.devtools(&wv, "Runtime.evaluate", args, move |a, reply| then(a, reply["result"]["value"].as_str().map(String::from)));
+            });
+        });
+    }
+
+    /// Floats a page's video, for which the engine wants a click.
+    fn float(&mut self, id: u32, script: String, then: impl FnOnce(&mut App, Option<String>) + 'static) {
+        self.lent = Some((id, Instant::now()));
+        self.eval_as(id, &script, true, then);
+    }
+
+    fn devtools(&self, wv: &ICoreWebView2, method: &str, args: Value, then: impl FnOnce(&mut App, Value) + 'static) -> Result<()> {
+        let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, reply| {
+            later(move |a| then(a, serde_json::from_str(&reply).unwrap_or_default()));
+            Ok(())
+        }));
+        unsafe { wv.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(args.to_string()), &handler) }
+    }
+
+    /// What runs in every page before the page itself: hidden things, and the privacy signal.
+    fn page_script(&mut self, id: u32) {
+        let mut script = String::new();
+        let signal = self.prefs.on("privacy.gpc");
+        if signal {
+            script += scripts::PRIVACY_SIGNAL;
+        }
+        if !self.store.hidden.is_empty() {
+            script += &scripts::hide(&json!(self.store.hidden).to_string());
+        }
+        let t = self.tab_mut(id);
+        let (old, view) = (t.script.take(), t.view);
+        let Some(l) = &t.layer else { return };
+        unsafe {
+            if let Some(old) = old {
+                _ = l.wv.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(old));
+            }
+            if let Ok(wv) = l.wv.cast::<ICoreWebView2_22>() {
+                let (all, kind, from) = (w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL);
+                _ = wv.RemoveWebResourceRequestedFilterWithRequestSourceKinds(all, kind, from);
+                if signal {
+                    _ = wv.AddWebResourceRequestedFilterWithRequestSourceKinds(all, kind, from);
+                }
+            }
+            if !script.is_empty() {
+                let handler = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |_, script| {
+                    later(move |a| {
+                        if let Some(t) = a.seen_in(id, view) {
+                            t.script = Some(script);
+                        }
+                        a.script_ready(id, view);
+                    });
+                    Ok(())
+                }));
+                if l.wv.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script), &handler).is_ok() {
+                    t.waits += 1;
+                }
+            }
+        }
+    }
+
+    fn script_ready(&mut self, id: u32, view: u32) {
+        if let Some(t) = self.seen_in(id, view) {
+            t.waits = t.waits.saturating_sub(1);
+            self.set_off(id);
+        }
+    }
+
+    fn page_scripts(&mut self) {
+        for id in self.tabs.iter().map(|t| t.id).collect::<Vec<_>>() {
+            self.page_script(id);
+        }
+    }
+
+    /// Keys pressed alone never reach the host by themselves, so a script tells of the ones chosen in Settings.
+    fn key_script(&mut self, id: u32) {
+        let mut keys = vec![];
+        if self.prefs.on("keys.singleNavigation") {
+            keys.extend(["J", "K", "D", "/", "Space"]);
+        }
+        if self.prefs.on("keys.backspaceBack") {
+            keys.extend(["Backspace", "Shift+Backspace"]);
+        }
+        let Some((view, l)) = self.tab(id).and_then(|t| Some((t.view, t.layer.as_ref()?))).filter(|_| !keys.is_empty()) else { return };
+        _ = self.devtools(&l.wv, "Page.enable", json!({}), |_, _| {});
+        _ = self.devtools(&l.wv, "Runtime.enable", json!({}), |_, _| {});
+        _ = self.devtools(&l.wv, "Runtime.addBinding", json!({"name": "driftKey", "executionContextName": "drift"}), |_, _| {});
+        let sent = self.devtools(&l.wv, "Page.addScriptToEvaluateOnNewDocument", json!({"source": scripts::single_keys(&json!(keys)), "worldName": "drift", "runImmediately": true}), move |a, _| a.script_ready(id, view));
+        self.tab_mut(id).waits += sent.is_ok() as u32;
+    }
+
+    fn single_key(&mut self, key: &str) {
+        let back = key.ends_with("Backspace");
+        if !self.prefs.on(if back { "keys.backspaceBack" } else { "keys.singleNavigation" }) {
+            return;
+        }
+        match key {
+            "J" => self.step(1),
+            "K" => self.step(self.tabs.len() - 1),
+            "D" => self.close(self.active),
+            "/" | "Space" => self.new_tab_key(),
+            "Backspace" => self.back(),
+            "Shift+Backspace" => self.forward(),
+            _ => {}
+        }
+    }
+
+    // ---------- Zoom ----------
+
+    fn zoom_of(&self, host: &str) -> f64 {
+        self.store.zoom.get(host).copied().unwrap_or_else(|| self.prefs.num("pageZoom"))
+    }
+
+    fn zoom_page(&self, id: u32) {
+        let Some(t) = self.tab(id) else { return };
+        let Some(l) = &t.layer else { return };
+        let (mut has, wants) = (0.0, self.zoom_of(&t.host()));
+        unsafe {
+            if l.ctl.ZoomFactor(&mut has).is_ok() && (has - wants).abs() > 0.005 {
+                _ = l.ctl.SetZoomFactor(wants);
+            }
+        }
+    }
+
+    fn zoomed(&mut self, id: u32, view: u32) {
+        let Some(t) = self.seen_in(id, view).filter(|t| !t.starting && t.painted) else { return };
+        let (host, mut z) = (t.host(), 0.0);
+        if t.layer.as_ref().is_some_and(|l| unsafe { l.ctl.ZoomFactor(&mut z) }.is_ok()) && !host.is_empty() && (z - self.zoom_of(&host)).abs() > 0.005 {
+            self.keep_zoom(host, z);
+        }
+    }
+
+    fn keep_zoom(&mut self, host: String, z: f64) {
+        if (z - self.prefs.num("pageZoom")).abs() < 0.005 { self.store.zoom.remove(&host) } else { self.store.zoom.insert(host, z) };
+        self.store.save_zoom();
+    }
+
+    fn zoom_by(&mut self, factor: f64) {
+        let (id, host) = (self.active, self.active().host());
+        if host.is_empty() {
+            return;
+        }
+        let z = if factor == 1.0 { self.prefs.num("pageZoom") } else { ((self.zoom_of(&host) * factor * 100.0).round() / 100.0).clamp(0.25, 5.0) };
+        self.keep_zoom(host.clone(), z);
+        for id in self.tabs.iter().filter(|t| t.host() == host || t.id == id).map(|t| t.id).collect::<Vec<_>>() {
+            self.zoom_page(id);
+        }
+        self.toast(&format!("{}%", (z * 100.0).round()));
+    }
+
+    // ---------- Page tools ----------
+
+    fn float_video(&mut self) {
+        let old = self.floating.take();
+        let id = self.active;
+        let float = move |a: &mut App| {
+            a.eval(id, scripts::UNFLOAT, move |a, said| {
+                if said.as_deref() == Some("closed") {
+                    return;
+                }
+                a.float(id, scripts::float(), move |a, said| if said.as_deref() == Some("opened") { a.floating = Some(id) } else { a.toast("No video here that can float") });
+            });
+        };
+        match old {
+            Some(old) => self.eval(old, scripts::UNFLOAT, move |a, said| if said.as_deref() != Some("closed") { float(a) }),
+            None => float(self),
+        }
+    }
+
+    fn leave_video(&mut self, id: u32) {
+        if self.floating.is_some() || !self.prefs.on("float.leave") || self.tab(id).is_none_or(|t| !t.painted) {
+            return;
+        }
+        self.float_if_watched(id, move |a, said| {
+            if said.as_deref() == Some("opened") {
+                if a.active == id { a.eval(id, scripts::UNFLOAT, |_, _| {}) } else { a.floating = Some(id) }
+            }
+        });
+    }
+
+    /// Only a page with such a video is given the click.
+    fn float_if_watched(&mut self, id: u32, then: impl FnOnce(&mut App, Option<String>) + 'static) {
+        self.eval(id, &scripts::watched(), move |a, said| {
+            if said.as_deref() == Some("watched") { a.float(id, scripts::float(), then) } else { then(a, said) }
+        });
+    }
+
+    /// Another app came to the front, or Drift came back.
+    fn app_activated(&mut self, active: bool) {
+        if active {
+            if std::mem::take(&mut self.floated_away) {
+                if let Some(id) = self.floating.take_if(|f| *f == self.active) {
+                    self.eval(id, scripts::UNFLOAT, |_, _| {});
+                }
+            }
+            return;
+        }
+        let mut engine = 0;
+        _ = self.ui.as_ref().map(|u| unsafe { u.wv.BrowserProcessId(&mut engine) });
+        let mut front = 0;
+        unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut front)) };
+        // The engine's own windows, like developer tools and the floating video, are still Drift.
+        if !self.prefs.on("float.away") || self.floating.is_some() || front == engine || front == unsafe { GetCurrentProcessId() } || !self.active().painted {
+            return;
+        }
+        let id = self.active;
+        self.float_if_watched(id, move |a, said| {
+            if said.as_deref() == Some("opened") {
+                (a.floating, a.floated_away) = (Some(id), true);
+            }
+        });
+    }
+
+    fn read(&mut self) {
+        if self.active().painted {
+            self.eval(self.active, scripts::READ, |a, said| if said.as_deref() == Some("none") { a.toast("There's no article here to read") });
+        }
+    }
+
+    fn hide(&mut self) {
+        let (id, host) = (self.active, self.active().host());
+        if host.is_empty() || !self.active().painted {
+            return;
+        }
+        self.toast("Click something to hide it. Esc cancels.");
+        self.focus_page();
+        self.eval(id, scripts::PICK, move |a, picked| {
+            let Some(picked) = picked.filter(|p| !p.is_empty()) else { return };
+            a.store.hidden.entry(host.clone()).or_default().push(picked);
+            a.store.save_hidden();
+            a.page_scripts();
+            // Only this site's: the page is running, and the others are none of its business.
+            let here = json!({&host: a.store.hidden.get(&host)});
+            a.eval(id, &scripts::hide(&here.to_string()), |_, _| {});
+            a.toast(&match a.keys.held("view.hidden") {
+                Some(key) => format!("Hidden on this site. {key} brings it back."),
+                None => "Hidden on this site".into(),
+            });
+        });
+    }
+
+    fn unhide(&mut self) {
+        let host = self.active().host();
+        if self.store.hidden.remove(&host).is_none() {
+            return self.toast("Nothing is hidden on this site");
+        }
+        self.store.save_hidden();
+        self.page_scripts();
+        self.reload();
+        self.toast("Everything is back on this site");
+    }
+
+    fn page(&self) -> Option<&ICoreWebView2> {
+        self.active().layer.as_ref().map(|l| &l.wv)
+    }
+
+    fn back(&self) {
+        _ = self.page().map(|p| unsafe { p.GoBack() });
+    }
+
+    fn forward(&self) {
+        _ = self.page().map(|p| unsafe { p.GoForward() });
+    }
+
+    fn reload(&mut self) {
+        let t = self.active();
+        if t.blank() {
+            return;
+        }
+        let (id, ours) = (t.id, t.ours);
+        match (&t.layer, t.pending.clone()) {
+            (Some(l), None) if t.painted => {
+                // Something being sent is on its way, and can't be sent twice.
+                if !t.loading {
+                    _ = unsafe { l.wv.Reload() };
+                }
+            }
+            (Some(_), Some(to)) if t.painted => {
+                let from = t.host();
+                // Asked for by the page: see `starting`.
+                if ours || !address::related(&from, &address::host(&to)) {
+                    self.ask_again(id, to, ours, from);
+                }
+            }
+            _ => {
+                let url = t.going().to_string();
+                self.open(id, &url);
+            }
+        }
+    }
+
+    fn reload_or_stop(&mut self) {
+        if self.active().loading {
+            self.stop();
+        } else {
+            self.reload();
+        }
+    }
+
+    fn stop(&mut self) {
+        _ = self.page().map(|p| unsafe { p.Stop() });
+        self.stayed(self.active);
+    }
+
+    fn find(&self) -> Result<()> {
+        let (Some(env), Some(page)) = (&self.env, self.page()) else { return Ok(()) };
+        let handler = FindStartCompletedHandler::create(Box::new(|_| Ok(())));
+        unsafe { page.cast::<ICoreWebView2_28>()?.Find()?.Start(&env.cast::<ICoreWebView2Environment15>()?.CreateFindOptions()?, &handler) }
+    }
+
+    fn downloads(&self) -> Result<()> {
+        let Some(page) = self.page() else { return Ok(()) };
+        let wv = page.cast::<ICoreWebView2_9>()?;
+        unsafe { if flag(|p| wv.IsDefaultDownloadDialogOpen(p)) { wv.CloseDefaultDownloadDialog() } else { wv.OpenDefaultDownloadDialog() } }
+    }
+
+    // ---------- Every half minute ----------
+
+    fn life(&self) -> Option<u64> {
+        Some(self.prefs.num("tabs.close.after") as u64 * 3600).filter(|s| *s > 0)
+    }
+
+    /// Puts tabs left alone to sleep, and closes those left alone much longer.
+    fn tick(&mut self) {
+        let (time, sleep, life) = (store::now(), self.prefs.sleep_after().map(|m| m * 60), self.life());
+        let due = |t: &Tab, after: Option<u64>| after.is_some_and(|a| t.seen + a < time);
+        let idle: Vec<(u32, bool, bool)> = self
+            .tabs
+            .iter()
+            .filter(|t| t.id != self.active && Some(t.id) != self.floating && !t.pinned && !t.blank())
+            .filter(|t| !t.layer.as_ref().and_then(|l| l.wv.cast::<ICoreWebView2_8>().ok()).is_some_and(|w| flag(|p| unsafe { w.IsDocumentPlayingAudio(p) })))
+            .map(|t| (t.id, due(t, life), due(t, sleep) && t.painted && !t.asleep))
+            .collect();
+        for (id, over, tired) in idle {
+            if over && self.tab(id).is_some_and(|t| t.layer.is_none() || t.asleep) {
+                self.close(id);
+            } else if over || tired {
+                self.eval(id, scripts::BUSY, move |a, said| {
+                    if said.as_deref() != Some("idle") || a.active == id || a.tab(id).is_none() {
+                    } else if over {
+                        a.close(id);
+                    } else {
+                        a.sleep(id);
+                    }
+                });
+            }
+        }
+    }
+
+    /// The page stops and gives most of its memory back, and goes on where it was when it is next shown.
+    fn sleep(&mut self, id: u32) {
+        let Some(t) = self.tab(id) else { return };
+        let view = t.view;
+        let Some(wv) = t.layer.as_ref().and_then(|l| l.wv.cast::<ICoreWebView2_3>().ok()) else { return };
+        let handler = TrySuspendCompletedHandler::create(Box::new(move |_, slept| {
+            later(move |a| {
+                let active = a.active == id;
+                if let Some(t) = a.seen_in(id, view).filter(|_| slept && !active) {
+                    t.asleep = true;
+                    a.dirty = true;
+                }
+            });
+            Ok(())
+        }));
+        _ = unsafe { wv.TrySuspend(&handler) };
+    }
+
+    fn check_upgrades(&mut self) {
+        let slow: Vec<u32> = self.tabs.iter().filter(|t| t.upgrade.as_ref().is_some_and(|u| u.since.elapsed().as_secs() >= 5)).map(|t| t.id).collect();
+        for id in slow {
+            self.without_https(id);
+        }
+        if self.tabs.iter().all(|t| t.upgrade.is_none()) {
+            self.stop_timer(TIMER_UPGRADE);
+        }
+    }
+
+    // ---------- The field ----------
+
+    fn open_field(&mut self, mode: Mode, new: bool) {
+        self.field = Some(mode);
+        self.field_new = new;
+        self.settings = false;
+        self.asked.clear();
+        let text = if mode == Mode::Address && !new { self.active().url.clone() } else { String::new() };
+        let mode = json!(format!("{mode:?}").to_lowercase());
+        self.send(json!({"type": "field", "open": true, "mode": mode, "text": text, "select": true, "new": new}));
+        self.dirty = true;
+        self.focus_ui();
+    }
+
+    fn close_field(&mut self) {
+        self.field_new = false;
+        if self.field.take().is_some() {
+            self.send(json!({"type": "field", "open": false, "mode": "address", "text": "", "select": false}));
+        }
+        self.focus_now();
+    }
+
+    fn offer(&mut self, query: String, mode: Mode) {
+        if query.len() > 2000 {
+            return;
+        }
+        let q = query.trim();
+        let past = |v: &store::Visit| json!({"kind": "history", "title": if v.title.is_empty() { bare(&v.url) } else { &v.title }, "sub": bare(&v.url), "url": v.url, "tab": null, "icon": self.store.icon(&address::host(&v.url))});
+        let mut ask = None;
+        self.rows = match mode {
+            Mode::Tabs => self.tabs.iter().filter(|t| !t.blank() && matches(q, &t.title, &t.url)).take(8).map(|t| json!({"kind": "tab", "title": if t.title.is_empty() { bare(&t.url) } else { &t.title }, "sub": t.host(), "url": t.url, "tab": t.id})).collect(),
+            Mode::History => self.store.recent(q, 8).into_iter().map(past).collect(),
+            Mode::Address if q.is_empty() => vec![],
+            Mode::Address => {
+                let words = self.prefs.keywords();
+                if let Some((k, rest)) = address::keyword(q, &words) {
+                    let to = address::written(&k.template);
+                    vec![json!({"kind": "keyword", "title": rest, "sub": format!("Search {}", bare(&address::host(&to))), "url": address::search(&to, rest), "tab": null})]
+                } else {
+                    if self.prefs.on("search.suggest") && address::sendable(q) {
+                        ask = address::suggest_engine(&self.prefs.text("search.engine"), &self.prefs.text("search.customSuggest")).map(|t| address::search(&t, q));
+                    }
+                    self.store.places(q, 6).into_iter().map(past).collect()
+                }
+            }
+        };
+        let typed = address::to_url(q).is_some();
+        self.send(json!({"type": "rows", "query": query, "rows": self.rows, "address": typed}));
+        if let Some(url) = ask {
+            let window = self.hwnd.0 as isize;
+            let ask = self.suggest.get_or_insert_with(|| {
+                suggest::start(move |asked, words| {
+                    if let Ok(mut all) = SUGGESTED.lock() {
+                        all.push((asked, words));
+                    }
+                    _ = unsafe { PostMessageW(Some(HWND(window as *mut c_void)), WM_SUGGESTED, WPARAM(0), LPARAM(0)) };
+                })
+            });
+            _ = ask.send((q.to_string(), url));
+        }
+        self.asked = query;
+    }
+
+    fn suggested(&mut self) {
+        let answers = SUGGESTED.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
+        let Some((_, words)) = answers.into_iter().rfind(|(asked, _)| *asked == self.asked.trim()) else { return };
+        if words.is_empty() || !self.prefs.on("search.suggest") {
+            return;
+        }
+        self.rows.extend(words.into_iter().map(|w| json!({"kind": "suggest", "title": w, "sub": "", "url": null, "tab": null})));
+        self.send(json!({"type": "rows", "query": self.asked, "rows": self.rows}));
+    }
+
+    /// Where typed text goes.
+    fn meant(&self, text: &str, shift: bool) -> Option<String> {
+        let text = text.trim();
+        if text.is_empty() || text.len() > 20_000 {
+            return None;
+        }
+        let second = self.prefs.text("search.shift");
+        if shift && !second.is_empty() {
+            return Some(address::search(&address::engine(&second, &self.prefs.text("search.shiftCustom")), text));
+        }
+        if let Some((k, rest)) = address::keyword(text, &self.prefs.keywords()) {
+            return Some(address::search(&address::written(&k.template), rest));
+        }
+        address::to_url(text).or_else(|| Some(address::search(&address::engine(&self.prefs.text("search.engine"), &self.prefs.text("search.custom")), text)))
+    }
+
+    fn go(&mut self, url: Option<String>) {
+        let Some(url) = url.filter(|u| address::is_web(u)) else { return };
+        let mut id = self.active;
+        if self.field_new {
+            let at = self.place(None);
+            id = self.add_tab("", at);
+            self.open(id, &url);
+            return self.activate(id);
+        }
+        self.close_field();
+        self.open(id, &url);
+        self.show();
+        self.focus_now();
+    }
+
+    // ---------- Commands ----------
+
+    fn command(&mut self, cmd: Cmd) {
+        if self.tabs.is_empty() {
+            return;
+        }
+        match cmd {
+            Cmd::Ready => {
+                self.ui_ready = true;
+                self.regions.clear();
+                self.send(self.prefs.message());
+                self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
+                self.dirty = true;
+                self.sent = Instant::now() - FRAME;
+                self.flush();
+                if !self.active().blank() && self.active().view == 0 {
+                    self.toast("This page keeps crashing. Press F5 to try again.");
+                }
+                self.focus_now();
+            }
+            Cmd::Regions { rects } => {
+                let s = self.scale;
+                self.regions = rects.iter().take(64).map(|r| RECT { left: (r.x * s).floor() as i32, top: (r.y * s).floor() as i32, right: ((r.x + r.w) * s).ceil() as i32, bottom: ((r.y + r.h) * s).ceil() as i32 }).collect();
+            }
+            Cmd::Activate { id } => self.activate(id),
+            Cmd::Close { id } => {
+                self.close(id);
+                self.focus_now();
+            }
+            Cmd::Newtab => self.new_tab_key(),
+            Cmd::Move { id, to } => {
+                self.move_tab(id, to);
+                self.focus_now();
+            }
+            Cmd::Pin { id } => self.pin(id),
+            Cmd::Tabmenu { id, x, y } => self.tab_menu(id, x, y),
+            Cmd::MenuPick { token, id } => self.menu_picked(token, id),
+            Cmd::Answer { token, yes } => self.answered(token, yes),
+            Cmd::Back => self.run("tabs.back"),
+            Cmd::Forward => self.run("tabs.forward"),
+            Cmd::Reload => self.run("view.reload"),
+            Cmd::FieldOpen { mode } => self.open_field(mode, false),
+            Cmd::FieldClose => self.close_field(),
+            Cmd::Suggest { query, mode } => self.offer(query, mode),
+            Cmd::Go { text, shift } => self.go(self.meant(&text, shift.unwrap_or(false))),
+            Cmd::GoUrl { url } => self.go(Some(url)),
+            Cmd::Float => self.run("view.float"),
+            Cmd::Read => self.run("view.reader"),
+            Cmd::Hide => self.run("view.hide"),
+            Cmd::ToggleBlocking => self.run("view.blocking"),
+            Cmd::Fold => self.run("view.fold"),
+            Cmd::Width { w, done } => {
+                let w = w.clamp(120.0, 440.0).round();
+                self.side = (!done).then_some(w);
+                if done {
+                    self.set("sidebar.width", json!(w));
+                }
+                self.layout();
+            }
+            Cmd::Set { key, value } => self.set(&key, value),
+            Cmd::Reset { key } => {
+                if let Some(value) = Prefs::default_of(&key) {
+                    self.set(&key, value);
+                }
+            }
+            Cmd::Action { id } => self.action(&id),
+            Cmd::Bind { id, keys } => {
+                match self.keys.bind(&id, keys.as_deref()) {
+                    Ok(taken) => {
+                        self.prefs.shortcuts = self.keys.save();
+                        self.prefs.save();
+                        if taken.is_some() {
+                            self.toast("That key was taken from another command");
+                        }
+                    }
+                    Err(why) => self.toast(&why),
+                }
+                self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
+            }
+            Cmd::Recording { on } => self.recording = on,
+            Cmd::SettingsOpen { page } => self.open_settings(page),
+            Cmd::SettingsClose => {
+                self.settings = false;
+                self.recording = false;
+                self.dirty = true;
+                self.focus_now();
+            }
+            Cmd::FocusPage => self.focus_now(),
+        }
+    }
+
+    fn open_settings(&mut self, page: Option<String>) {
+        if self.field.is_some() {
+            self.close_field();
+        }
+        self.settings = true;
+        self.dirty = true;
+        self.send(json!({"type": "open-settings", "page": page}));
+        self.focus_ui();
+    }
+
+    /// A command by its name in keys.rs.
+    fn run(&mut self, id: &str) {
+        let active = self.active;
+        match id {
+            "app.settings" if self.settings => self.command(Cmd::SettingsClose),
+            "app.settings" => self.open_settings(None),
+            "app.quit" | "file.closeWindow" => self.quit(),
+            "file.newTab" => self.new_tab_key(),
+            "file.reopen" => self.reopen(),
+            "file.openAddress" => self.open_field(Mode::Address, false),
+            "file.closeTab" if self.settings => self.command(Cmd::SettingsClose),
+            "file.closeTab" if self.field_new => self.close_field(),
+            "file.closeTab" => self.close(active),
+            "file.print" => _ = self.page().and_then(|p| p.cast::<ICoreWebView2_16>().ok()).map(|p| unsafe { p.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER) }),
+            "edit.find" => _ = self.find(),
+            "view.fold" => {
+                self.folded = !self.folded;
+                self.layout();
+                self.focus_now();
+                self.save_soon();
+            }
+            "view.reload" => {
+                self.reload_or_stop();
+                self.focus_now();
+            }
+            "view.reloadOrigin" => _ = self.active().layer.as_ref().map(|l| self.devtools(&l.wv, "Page.reload", json!({"ignoreCache": true}), |_, _| {})),
+            "view.reader" => {
+                self.focus_now();
+                self.read();
+            }
+            "view.float" => {
+                self.float_video();
+                self.focus_now();
+            }
+            "view.hide" => self.hide(),
+            "view.hidden" => self.unhide(),
+            "view.blocking" => {
+                self.set("shield", json!(!self.prefs.on("shield")));
+                self.focus_now();
+            }
+            "view.look" => self.set("look", json!(if self.dark() { "light" } else { "dark" })),
+            "view.zoomIn" => self.zoom_by(1.1),
+            "view.zoomOut" => self.zoom_by(1.0 / 1.1),
+            "view.actualSize" => self.zoom_by(1.0),
+            "view.fullscreen" if self.page_full => {
+                self.window_full = false;
+                self.eval(active, "document.exitFullscreen()", |_, _| {});
+            }
+            "view.fullscreen" => {
+                self.window_full = !self.window_full;
+                self.update_full();
+                self.focus_now();
+            }
+            "view.inspector" => _ = self.page().map(|p| unsafe { p.OpenDevToolsWindow() }),
+            "tabs.back" => {
+                self.back();
+                self.focus_now();
+            }
+            "tabs.forward" => {
+                self.forward();
+                self.focus_now();
+            }
+            "tabs.next" => self.step(1),
+            "tabs.previous" => self.step(self.tabs.len() - 1),
+            "tabs.search" => self.open_field(Mode::Tabs, false),
+            "tabs.pin" => self.pin(active),
+            "tabs.duplicate" => self.duplicate(active),
+            "tabs.copyAddress" => self.copy_address(active),
+            "tabs.closeOthers" => self.close_others(active),
+            "history.show" => self.open_field(Mode::History, false),
+            "history.downloads" => _ = self.downloads(),
+            "history.clear" => self.action("clear.history"),
+            _ => {}
+        }
+    }
+
+    /// Whether the key is Drift's. What it does happens after the event it came in.
+    fn key(&mut self, vk: u32, repeat: bool, from: Which) -> bool {
+        if self.recording && from == Which::Ui {
+            return false;
+        }
+        let held = |k: VIRTUAL_KEY| unsafe { GetKeyState(k.0 as i32) } < 0;
+        let letter = char::from_u32(unsafe { MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) } & 0xffff);
+        let Some(name) = key_name(vk, letter) else { return false };
+        let combo = Combo::new(held(VK_CONTROL), held(VK_MENU), held(VK_SHIFT), &name);
+        if name == "Escape" && from == Which::Page && self.active().loading && self.prefs.on("keys.escapeStops") {
+            later(|a| a.stop());
+            return true;
+        }
+        if let Some(n) = combo.tab_number() {
+            let id = if n == 9 { self.tabs.last() } else { self.tabs.get(n - 1) }.map(|t| t.id);
+            later(move |a| id.into_iter().for_each(|id| a.activate(id)));
+            return true;
+        }
+        let Some(id) = self.keys.find(&combo) else { return self.keys.given_up(&combo) };
+        // A held key counts once, except where going on is the point.
+        if !repeat || ["tabs.next", "tabs.previous", "view.zoomIn", "view.zoomOut"].contains(&id) {
+            later(move |a| a.run(id));
+        }
+        true
+    }
+
+    // ---------- Settings ----------
+
+    fn set(&mut self, key: &str, value: Value) {
+        match self.prefs.set(key, value) {
+            None => return self.send(self.prefs.message()),
+            Some(false) => return,
+            Some(true) => {}
+        }
+        self.dirty = true;
+        match key {
+            "look" => {
+                self.dress();
+                self.apply_profile();
+            }
+            "sidebar.hides" => {
+                self.folded = self.prefs.on(key);
+                self.layout();
+                self.save_soon();
+            }
+            "layout.cards" | "window.glass" | "window.glass.dark" | "sidebar.position" | "sidebar.icons" | "sidebar.width" => {
+                self.dress();
+                self.layout();
+            }
+            "downloads" | "sites.keep" => self.apply_profile(),
+            "privacy.gpc" => self.page_scripts(),
+            "privacy.httpsFirst" => self.http_only.clear(),
+            "shield" => self.shield_changed(),
+            "pageZoom" => self.tabs.iter().for_each(|t| self.zoom_page(t.id)),
+            "keys.backspaceBack" | "keys.singleNavigation" => self.tabs.iter().map(|t| t.id).collect::<Vec<_>>().into_iter().for_each(|id| self.key_script(id)),
+            "tabs.sleep" if !self.prefs.on(key) => {
+                for t in self.tabs.iter_mut().filter(|t| t.asleep) {
+                    t.asleep = false;
+                    _ = t.layer.as_ref().and_then(|l| l.wv.cast::<ICoreWebView2_3>().ok()).map(|w| unsafe { w.Resume() });
+                }
+            }
+            "tabs.close.after" | "tabs.sleep.pace" | "tabs.sleep" => self.tick(),
+            _ => {}
+        }
+        self.send(self.prefs.message());
+    }
+
+    fn action(&mut self, id: &str) {
+        let hwnd = self.hwnd;
+        let (kinds, title, detail, yes) = match id {
+            "downloads.folder" => {
+                return later_free(move || {
+                    if let Some(folder) = unsafe { choose(hwnd, None) } {
+                        now(|a| a.set("downloads", json!(folder)));
+                    }
+                });
+            }
+            "clear.history" => (COREWEBVIEW2_BROWSING_DATA_KINDS_BROWSING_HISTORY, "Clear your history?", "Every address you have been to is forgotten. Zoom and hidden things you set for a site are kept. This can't be undone.", "Clear"),
+            "clear.cookies" => (COREWEBVIEW2_BROWSING_DATA_KINDS_ALL_SITE, "Clear cookies and sign-ins?", "This signs you out of every site and can't be undone.", "Sign out"),
+            "clear.cache" => (COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE, "Clear the cache?", "Only the saved copies of pages' pictures and files go.", "Clear"),
+            _ => return,
+        };
+        self.ask(Question::Clear(kinds, id == "clear.history"), title, detail, yes);
+    }
+
+    fn clear(&mut self, kinds: COREWEBVIEW2_BROWSING_DATA_KINDS, history: bool) {
+        if history {
+            self.store.clear_history();
+            self.closed.clear();
+            self.save_soon();
+        }
+        let handler = ClearBrowsingDataCompletedHandler::create(Box::new(|error| {
+            later(move |a| match error {
+                Ok(()) => a.toast("Cleared"),
+                Err(e) => {
+                    a.log("clear", e);
+                    a.toast("That couldn't be cleared. Try again.");
+                }
+            });
+            Ok(())
+        }));
+        let asked = self.profile().ok_or(E_POINTER.into()).and_then(|p| unsafe { p.cast::<ICoreWebView2Profile2>()?.ClearBrowsingData(kinds, &handler) });
+        if let Err(e) = asked {
+            self.log("clear", e);
+            self.toast("That couldn't be cleared. Try again.");
+        }
+    }
+
+    // ---------- Look and layout ----------
+
+    fn dark(&self) -> bool {
+        match self.prefs.text("look").as_str() {
+            "light" => false,
+            "dark" => true,
+            _ => windows_is_dark(),
+        }
+    }
+
+    fn is_full(&self) -> bool {
+        self.before_full.is_some()
+    }
+
+    fn look(&self) -> Look {
+        let dark = self.dark();
+        let frame = match (self.prefs.on("layout.cards"), dark) {
+            (true, false) => 0xf4f4f4,
+            (true, true) => 0x131313,
+            (false, false) => 0xffffff,
+            (false, true) => 0x1c1c1c,
+        };
+        let glass = (self.prefs.on("window.glass") && !self.is_full()).then(|| self.prefs.num("window.glass.dark"));
+        Look { dark, frame, glass }
+    }
+
+    fn dress(&self) {
+        layers::dress(self.hwnd, self.look());
+    }
+
+    pub fn paint(&self) {
+        let radius = self.radius() * self.scale;
+        layers::paint(self.hwnd, self.look(), self.active().shown().is_none().then_some((self.card, radius)));
+    }
+
+    fn fold(&self) -> &'static str {
+        if self.folded { "hidden" } else if self.prefs.on("sidebar.icons") { "icons" } else { "open" }
+    }
+
+    /// The card's corners, in the interface's pixels.
+    fn radius(&self) -> f64 {
+        if self.is_full() || !self.prefs.on("layout.cards") { 0.0 } else { 10.0 }
+    }
+
+    /// The column's width, which always leaves the page some room.
+    fn side_now(&self) -> f64 {
+        let mut r = RECT::default();
+        _ = unsafe { GetClientRect(self.hwnd, &mut r) };
+        self.side.unwrap_or_else(|| self.prefs.num("sidebar.width")).min(r.right as f64 / self.scale - 180.0).max(120.0)
+    }
+
+    /// Puts everything where it belongs for the window's size and the settings.
+    fn layout(&mut self) {
+        let mut r = RECT::default();
+        if unsafe { GetClientRect(self.hwnd, &mut r) }.is_err() || r.right == 0 {
+            return;
+        }
+        self.scale = self.ui.as_ref().map_or_else(|| unsafe { GetDpiForWindow(self.hwnd) } as f64 / 96.0, |u| u.scale());
+        let px = |v: f64| (v * self.scale).round() as i32;
+        let gap = if self.prefs.on("layout.cards") { 8.0 } else { 0.0 };
+        let column = match self.fold() {
+            "open" => self.side_now(),
+            "icons" => 52.0,
+            _ => gap,
+        };
+        let (mut left, mut right) = (px(column), px(gap));
+        if self.prefs.text("sidebar.position") == "right" {
+            std::mem::swap(&mut left, &mut right);
+        }
+        self.card = if self.is_full() { r } else { RECT { left, top: 0, right: (r.right - right).max(left + 1), bottom: (r.bottom - px(gap)).max(1) } };
+        if let Some(ui) = &self.ui {
+            _ = unsafe { ui.ctl.SetBounds(r) };
+        }
+        if let Some(l) = &self.active().layer {
+            _ = unsafe { l.ctl.SetBounds(self.card) };
+        }
+        if let Err(e) = self.stage.place(self.card, (self.radius() * self.scale) as f32) {
+            self.log("layout", e);
+        }
+        _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+        self.dirty = true;
+    }
+
+    /// Puts the active tab's page in the card, and lets the others rest.
+    fn show(&mut self) {
+        let (active, card, awake) = (self.active, self.card, !self.minimized);
+        for t in &mut self.tabs {
+            let Some(l) = &t.layer else { continue };
+            let on = t.id == active && awake;
+            unsafe {
+                if on {
+                    _ = l.ctl.SetBounds(card);
+                    t.asleep = false;
+                }
+                if flag(|p| l.ctl.IsVisible(p)) != on {
+                    _ = l.ctl.SetIsVisible(on);
+                }
+            }
+        }
+        if let Err(e) = self.stage.show(self.active().shown()) {
+            self.log("show", e);
+        }
+        _ = unsafe { InvalidateRect(Some(self.hwnd), None, false) };
+        self.dirty = true;
+    }
+
+    fn update_full(&mut self) {
+        let full = self.page_full || self.window_full;
+        if full == self.is_full() {
+            return;
+        }
+        unsafe {
+            let style = GetWindowLongPtrW(self.hwnd, GWL_STYLE);
+            let flags = SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED;
+            if full {
+                let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+                let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+                if GetWindowPlacement(self.hwnd, &mut p).is_err() || !GetMonitorInfoW(MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() {
+                    return;
+                }
+                self.before_full = Some(p);
+                SetWindowLongPtrW(self.hwnd, GWL_STYLE, style & !(WS_OVERLAPPEDWINDOW.0 as isize));
+                let r = m.rcMonitor;
+                _ = SetWindowPos(self.hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, flags);
+            } else if let Some(p) = self.before_full.take() {
+                SetWindowLongPtrW(self.hwnd, GWL_STYLE, style | WS_OVERLAPPEDWINDOW.0 as isize);
+                _ = SetWindowPlacement(self.hwnd, &p);
+                _ = SetWindowPos(self.hwnd, None, 0, 0, 0, 0, flags | SWP_NOMOVE | SWP_NOSIZE);
+            }
+        }
+        self.dress();
+        self.layout();
+    }
+
+    // ---------- Focus ----------
+
+    /// The keyboard goes to the page, unless something of the interface is up.
+    fn focus_now(&mut self) {
+        if self.active().blank() || self.settings || self.field.is_some() || self.menu.is_some() || self.question.is_some() { self.focus_ui() } else { self.focus_page() }
+    }
+
+    fn focus_ui(&mut self) {
+        self.focus = Which::Ui;
+        self.take_focus();
+    }
+
+    fn focus_page(&mut self) {
+        self.focus = Which::Page;
+        self.take_focus();
+    }
+
+    fn take_focus(&self) {
+        // Never away from another app.
+        if unsafe { GetForegroundWindow() } == self.hwnd {
+            let l = if self.focus == Which::Page { self.active().layer.as_ref() } else { None };
+            _ = l.or(self.ui.as_ref()).map(|l| l.focus());
+        }
+    }
+
+    // ---------- What the interface is told ----------
+
+    fn send(&self, message: Value) {
+        if let Some(ui) = self.ui.as_ref().filter(|_| self.ui_ready) {
+            _ = unsafe { ui.wv.PostWebMessageAsJson(&HSTRING::from(message.to_string())) };
+        }
+    }
+
+    fn toast(&self, text: &str) {
+        self.send(json!({"type": "toast", "text": text}));
+    }
+
+    pub fn is_dirty(&self) -> bool {
+        self.dirty
+    }
+
+    /// Sends the state if something changed, at most once a frame.
+    pub fn flush(&mut self) {
+        if !self.dirty || self.tabs.is_empty() {
+            return;
+        }
+        if let Some(wait) = FRAME.checked_sub(self.sent.elapsed()) {
+            return self.timer(TIMER_STATE, wait.as_millis().max(1) as u32);
+        }
+        self.dirty = false;
+        self.sent = Instant::now();
+        self.stop_timer(TIMER_STATE);
+        let t = self.active();
+        let title = address::window_title(&t.url, &t.title);
+        if title != self.title {
+            _ = unsafe { SetWindowTextW(self.hwnd, &HSTRING::from(&title)) };
+            self.title = title;
+        }
+        self.send(self.state());
+    }
+
+    fn state(&self) -> Value {
+        let (t, s, look) = (self.active(), self.scale, self.look());
+        let tabs: Vec<Value> = self
+            .tabs
+            .iter()
+            .map(|t| json!({"id": t.id, "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.layer.is_some()}))
+            .collect();
+        let can = |get: fn(&ICoreWebView2, *mut BOOL) -> Result<()>| t.layer.as_ref().is_some_and(|l| flag(|p| get(&l.wv, p)));
+        let c = self.card;
+        json!({
+            "type": "state", "tabs": tabs, "active": self.active,
+            "canBack": can(|w, p| unsafe { w.CanGoBack(p) }), "canForward": can(|w, p| unsafe { w.CanGoForward(p) }),
+            "blocking": self.prefs.on("shield") && (self.blocker.is_some() || !self.blocker_done),
+            "fold": self.fold(), "side": self.side_now(), "fullscreen": self.is_full(), "dark": look.dark, "tint": format!("#{:06x}", look.frame),
+            "card": {"x": c.left as f64 / s, "y": c.top as f64 / s, "w": (c.right - c.left) as f64 / s, "h": (c.bottom - c.top) as f64 / s, "r": self.radius()},
+            "blank": t.blank(), "settings": self.settings,
+            "platform": {"version": env!("CARGO_PKG_VERSION"), "engine": self.env.as_ref().map(|e| text(|p| unsafe { e.BrowserVersionString(p) }))}
+        })
+    }
+
+    // ---------- Saving ----------
+
+    fn save_soon(&self) {
+        self.timer(TIMER_SAVE, 400);
+    }
+
+    fn session(&self) -> Session {
+        let mut p = WINDOWPLACEMENT { length: size_of::<WINDOWPLACEMENT>() as u32, ..Default::default() };
+        let placed = self.before_full.or_else(|| unsafe { GetWindowPlacement(self.hwnd, &mut p) }.ok().map(|_| p));
+        Session {
+            window: placed.map(|p| {
+                let r = p.rcNormalPosition;
+                let max = p.showCmd == SW_SHOWMAXIMIZED.0 as u32 || p.showCmd == SW_SHOWMINIMIZED.0 as u32 && p.flags.contains(WPF_RESTORETOMAXIMIZED);
+                ([r.left, r.top, r.right - r.left, r.bottom - r.top], max)
+            }),
+            folded: self.folded,
+            tabs: self.tabs.iter().map(|t| SavedTab { url: t.going().into(), title: if t.going() == t.url { t.title.clone() } else { String::new() }, pinned: t.pinned, active: t.id == self.active, seen: if t.id == self.active { store::now() } else { t.seen } }).collect(),
+        }
+    }
+
+    pub fn save_and_wait(&mut self) {
+        self.save_all();
+        self.saver.finish();
+    }
+
+    fn save_all(&mut self) {
+        self.stop_timer(TIMER_SAVE);
+        if !self.tabs.is_empty() {
+            let session = self.session();
+            self.store.save(&session);
+        }
+    }
+
+    pub fn shut_down(mut self) {
+        self.save_all();
+        _ = unsafe { RevokeDragDrop(self.hwnd) };
+        // The pages go first, then everything still being written gets its time.
+        self.tabs.clear();
+        self.ui = None;
+        self.saver.finish();
+    }
+
+    // ---------- The window ----------
+
+    fn scene(&self) -> Scene<'_> {
+        let t = self.active();
+        Scene { page: t.shown().filter(|_| !self.settings), ui: self.ui.as_ref(), card: self.card, regions: &self.regions }
+    }
+
+    /// Lets input use the scene, which borrows the rest of the app.
+    fn with_input<R>(&mut self, f: impl FnOnce(&mut Input, &Scene) -> R) -> R {
+        let mut input = std::mem::take(&mut self.input);
+        let result = f(&mut input, &self.scene());
+        self.input = input;
+        result
+    }
+
+    fn pressed(&mut self, on: Which) {
+        self.focus = on;
+        self.take_focus();
+        if on == Which::Page && self.field.is_some() {
+            self.close_field();
+        }
+    }
+
+    fn set_cursor(&mut self) -> bool {
+        self.with_input(|i, s| i.cursor(s)).map(|c| unsafe { SetCursor(Some(c)) }).is_some()
+    }
+
+    fn drag(&mut self, step: Drag, keys: u32, at: POINTL, effect: *mut DROPEFFECT) {
+        let hwnd = self.hwnd;
+        if let Err(e) = self.with_input(|i, s| i.drag(hwnd, step, keys, at, effect, s)) {
+            self.log("drag", e);
+        }
+    }
+
+    /// The window's own messages. None: Windows does what it always does.
+    pub fn message(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
+        if self.tabs.is_empty() {
+            return None;
+        }
+        let hwnd = self.hwnd;
+        match msg {
+            WM_MOUSEFIRST..=WM_MOUSELAST => {
+                let keys = w.0 as u32 & 0xffff;
+                if msg == WM_LBUTTONUP || msg == WM_MBUTTONUP {
+                    let behind = msg == WM_MBUTTONUP || keys & 0x8 != 0 && keys & 0x4 == 0; // MK_CONTROL without MK_SHIFT
+                    self.press = Some((Instant::now(), behind));
+                }
+                if let Some(on) = self.with_input(|i, s| i.mouse(hwnd, msg, w, l, s)) {
+                    self.pressed(on);
+                }
+                // Windows wants to hear that the side buttons were used.
+                Some(LRESULT(matches!(msg, WM_XBUTTONDOWN | WM_XBUTTONUP | WM_XBUTTONDBLCLK) as isize))
+            }
+            WM_MOUSELEAVE => {
+                self.with_input(|i, s| i.left(s));
+                Some(LRESULT(0))
+            }
+            WM_CAPTURECHANGED if HWND(l.0 as _) != hwnd => {
+                self.input.capture_lost();
+                Some(LRESULT(0))
+            }
+            WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERENTER | WM_POINTERLEAVE => {
+                let env = self.env.clone()?;
+                match self.with_input(|i, s| i.pointer(hwnd, &env, msg, w, s)) {
+                    Ok((true, down)) => {
+                        down.into_iter().for_each(|on| self.pressed(on));
+                        Some(LRESULT(0))
+                    }
+                    Ok(_) => None,
+                    Err(e) => {
+                        self.log("pointer", e);
+                        None
+                    }
+                }
+            }
+            WM_SETCURSOR if l.0 as u32 & 0xffff == HTCLIENT => self.set_cursor().then_some(LRESULT(1)),
+            WM_KEYDOWN | WM_SYSKEYDOWN => self.key(w.0 as u32, l.0 >> 30 & 1 == 1, Which::Ui).then_some(LRESULT(0)),
+            WM_SETFOCUS => {
+                self.take_focus();
+                Some(LRESULT(0))
+            }
+            WM_ACTIVATEAPP => {
+                self.app_activated(w.0 != 0);
+                None
+            }
+            WM_SIZE => {
+                let minimized = w.0 as u32 == SIZE_MINIMIZED;
+                if minimized != self.minimized {
+                    self.minimized = minimized;
+                    _ = self.ui.as_ref().map(|u| unsafe { u.ctl.SetIsVisible(!minimized) });
+                    self.show();
+                }
+                if !minimized {
+                    self.layout();
+                }
+                self.save_soon();
+                Some(LRESULT(0))
+            }
+            WM_MOVE => {
+                // Menus and lists the engine opens follow the window's place on screen.
+                let all = self.ui.iter().chain(self.active().layer.as_ref());
+                all.for_each(|l| _ = unsafe { l.ctl.NotifyParentWindowPositionChanged() });
+                self.save_soon();
+                Some(LRESULT(0))
+            }
+            WM_DPICHANGED => {
+                let r = unsafe { *(l.0 as *const RECT) };
+                _ = unsafe { SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE) };
+                self.layout();
+                Some(LRESULT(0))
+            }
+            WM_GETMINMAXINFO => {
+                let s = unsafe { GetDpiForWindow(hwnd) } as f64 / 96.0;
+                unsafe { (*(l.0 as *mut MINMAXINFO)).ptMinTrackSize = POINT { x: (420.0 * s) as i32, y: (320.0 * s) as i32 } };
+                Some(LRESULT(0))
+            }
+            WM_SETTINGCHANGE => {
+                self.dress();
+                self.layout();
+                None
+            }
+            WM_GETOBJECT => layers::accessible(hwnd, w, l, if self.focus == Which::Page { self.active().shown() } else { None }.or(self.ui.as_ref())?),
+            WM_SUGGESTED => {
+                self.suggested();
+                Some(LRESULT(0))
+            }
+            WM_TIMER => {
+                match w.0 {
+                    TIMER_STATE => self.stop_timer(TIMER_STATE),
+                    TIMER_SAVE => self.save_all(),
+                    TIMER_TICK => self.tick(),
+                    TIMER_BLOCKER => {
+                        self.log("ad blocking", "took too long to start");
+                        self.blocker_ready();
+                    }
+                    TIMER_UPGRADE => self.check_upgrades(),
+                    TIMER_ENGINE => self.engine_exited(),
+                    TIMER_UI => self.load_ui(),
+                    _ => return None,
+                }
+                Some(LRESULT(0))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// A page's title, unless it has none, when the engine names it after its address.
+fn given(title: String, url: &str) -> String {
+    if bare(url) == bare(&title) { String::new() } else { title }
+}
+
+/// Puts a tab's page away and keeps the tab. Returns the view.
+fn unload(t: &mut Tab) -> Option<Layer> {
+    let layer = t.layer.take();
+    // Nothing is shown now, so the tab is where it was going.
+    let to = t.going().to_string();
+    if to != t.url {
+        (t.url, t.icon) = (to, None);
+        t.title.clear();
+    }
+    (t.pending, t.sent, t.ours) = (None, None, false);
+    (t.view, t.waits, t.popup, t.target, t.upgrade) = (0, 0, None, None, None);
+    (t.painted, t.loading, t.asleep, t.starting) = (false, false, false, false);
+    layer
+}
+
+fn read_all(s: &IStream) -> Vec<u8> {
+    let (mut all, mut part) = (vec![], [0u8; 4096]);
+    loop {
+        let mut n = 0;
+        let ok = unsafe { s.Read(part.as_mut_ptr() as _, part.len() as u32, Some(&mut n)) }.is_ok();
+        all.extend_from_slice(&part[..n as usize]);
+        if !ok || n == 0 || all.len() > 300_000 {
+            return all;
+        }
+    }
+}
+
+fn copy(hwnd: HWND, text: &str) -> Result<()> {
+    let wide: Vec<u16> = text.encode_utf16().chain([0]).collect();
+    unsafe {
+        OpenClipboard(Some(hwnd))?;
+        let put = || -> Result<()> {
+            EmptyClipboard()?;
+            let memory = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2)?;
+            std::ptr::copy_nonoverlapping(wide.as_ptr(), GlobalLock(memory) as *mut u16, wide.len());
+            _ = GlobalUnlock(memory);
+            SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(memory.0)))?;
+            Ok(())
+        };
+        let done = put();
+        _ = CloseClipboard();
+        done
+    }
+}
+
+/// Asks where to save a file, or for a folder when there is none. Runs a message loop of its own.
+unsafe fn choose(hwnd: HWND, file: Option<&Path>) -> Option<String> {
+    let dialog: IFileDialog = CoCreateInstance(if file.is_some() { &FileSaveDialog } else { &FileOpenDialog }, None, CLSCTX_INPROC_SERVER).ok()?;
+    let options = dialog.GetOptions().ok()?;
+    if let Some(file) = file {
+        dialog.SetOptions(options | FOS_OVERWRITEPROMPT | FOS_FORCEFILESYSTEM).ok()?;
+        dialog.SetFileName(&HSTRING::from(file.file_name()?)).ok()?;
+        if let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(file.parent()?.as_os_str()), None) {
+            _ = dialog.SetFolder(&folder);
+        }
+    } else {
+        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).ok()?;
+    }
+    dialog.Show(Some(hwnd)).ok()?;
+    Some(take_pwstr(dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?))
+}

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Drift</title>
+<style>/*UI_CSS*/</style>
+<style>/*SETTINGS_CSS*/</style>
+</head>
+<body>
+<div id="card">
+  <div id="home"></div>
+  <main id="settings" aria-label="Settings" hidden></main>
+  <div id="cover"></div>
+  <div id="field">
+    <div id="box">
+      <input id="input" type="text" spellcheck="false" autocomplete="off" autocapitalize="off"
+             role="combobox" aria-autocomplete="list" aria-controls="list" aria-expanded="false">
+    </div>
+    <div id="list" role="listbox" aria-label="Suggestions" hidden></div>
+  </div>
+  <div id="line"></div>
+  <div id="toast" role="status"></div>
+</div>
+<div id="edge"></div>
+<nav id="column" aria-label="Tabs and page buttons">
+  <div id="helm"></div>
+  <div id="tabs" role="tablist" aria-label="Tabs" aria-orientation="vertical">
+    <div id="pins" role="presentation"></div>
+    <div id="rows" role="presentation"></div>
+  </div>
+  <button id="newtab"><i>&#xE710;</i><span>New tab</span></button>
+  <div id="foot"></div>
+  <div id="grip" title="Drag to change the width"></div>
+</nav>
+<dialog id="ask" aria-labelledby="ask-title" aria-describedby="ask-detail"><b id="ask-title"></b><p id="ask-detail"></p><form method="dialog"><button class="pill" value="no">Cancel</button><button class="pill filled" id="ask-yes" value="yes" autofocus></button></form></dialog>
+<div id="menus" hidden><div id="menu" role="menu" tabindex="-1"></div></div>
+<script type="application/json" id="settings-data">/*SETTINGS_JSON*/</script>
+<script>/*UI_JS*/</script>
+<script>/*SETTINGS_JS*/</script>
+</body>
+</html>

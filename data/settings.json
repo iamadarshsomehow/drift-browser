@@ -1,0 +1,4203 @@
+{
+ "source": "Adapted from Search by Office Commun (MIT), SettingsIndex.swift, version 1.0.30",
+ "groups": [
+  {
+   "id": "browser",
+   "page": "general",
+   "title": "Your browser"
+  },
+  {
+   "id": "devices",
+   "page": "general",
+   "title": "Sync and other devices"
+  },
+  {
+   "id": "downloads",
+   "page": "general",
+   "title": "Downloads"
+  },
+  {
+   "id": "theme",
+   "page": "appearance",
+   "title": "Light and dark"
+  },
+  {
+   "id": "window",
+   "page": "appearance",
+   "title": "Window"
+  },
+  {
+   "id": "tablook",
+   "page": "appearance",
+   "title": "Tabs"
+  },
+  {
+   "id": "motion",
+   "page": "appearance",
+   "title": "Motion"
+  },
+  {
+   "id": "themes",
+   "page": "themes",
+   "title": "Home background"
+  },
+  {
+   "id": "newtabs",
+   "page": "tabs",
+   "title": "New tabs"
+  },
+  {
+   "id": "closing",
+   "page": "tabs",
+   "title": "Closing and switching"
+  },
+  {
+   "id": "memory",
+   "page": "tabs",
+   "title": "Memory"
+  },
+  {
+   "id": "tabbar",
+   "page": "tabs",
+   "title": "In the tab bar"
+  },
+  {
+   "id": "tabwindows",
+   "page": "tabs",
+   "title": "Windows"
+  },
+  {
+   "id": "search",
+   "page": "browsing",
+   "title": "Searching"
+  },
+  {
+   "id": "links",
+   "page": "browsing",
+   "title": "Links"
+  },
+  {
+   "id": "reading",
+   "page": "browsing",
+   "title": "Reading mode"
+  },
+  {
+   "id": "video",
+   "page": "browsing",
+   "title": "Video"
+  },
+  {
+   "id": "pages",
+   "page": "browsing",
+   "title": "Pages"
+  },
+  {
+   "id": "arc",
+   "page": "spaces",
+   "title": "Coming from Arc?"
+  },
+  {
+   "id": "spaces",
+   "page": "spaces",
+   "title": "Spaces and profiles"
+  },
+  {
+   "id": "pins",
+   "page": "spaces",
+   "title": "Pins"
+  },
+  {
+   "id": "opening",
+   "page": "spaces",
+   "title": "Opening and starting"
+  },
+  {
+   "id": "passwords",
+   "page": "passwords",
+   "title": "Your passwords"
+  },
+  {
+   "id": "apple",
+   "page": "passwords",
+   "title": "Apple Passwords"
+  },
+  {
+   "id": "forms",
+   "page": "passwords",
+   "title": "Filling in forms"
+  },
+  {
+   "id": "blocking",
+   "page": "privacy",
+   "title": "Blocking"
+  },
+  {
+   "id": "permissions",
+   "page": "privacy",
+   "title": "Site permissions"
+  },
+  {
+   "id": "clear",
+   "page": "privacy",
+   "title": "Clear"
+  },
+  {
+   "id": "shortcuts",
+   "page": "keyboard",
+   "title": "Shortcuts"
+  },
+  {
+   "id": "mouse",
+   "page": "keyboard",
+   "title": "Mouse and trackpad"
+  },
+  {
+   "id": "anywhere",
+   "page": "keyboard",
+   "title": "From any app"
+  },
+  {
+   "id": "updates",
+   "page": "about",
+   "title": "Version"
+  },
+  {
+   "id": "news",
+   "page": "about",
+   "title": "News by email"
+  },
+  {
+   "id": "developer",
+   "page": "about",
+   "title": "Developer"
+  },
+  {
+   "id": "extensions",
+   "page": "extensions",
+   "title": "Installed"
+  }
+ ],
+ "items": [
+  {
+   "id": "general.default",
+   "group": "browser",
+   "title": "Open links from other apps",
+   "detail": "Make Drift the browser Mail, Slack and the rest send links to",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "mail.webmail",
+   "group": "browser",
+   "title": "Email links open in",
+   "detail": "Write in Gmail or another webmail, in a tab, instead of your mail app",
+   "more": "Email (mailto:) links clicked in a page open the webmail's new message in a tab beside it, with the address, subject and text filled in. From a private tab too, in an ordinary tab, where you're signed in. Links from other apps, and Send Feedback, go there once Drift opens email links.",
+   "keys": [
+    "mail.webmail"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "general.import",
+   "group": "browser",
+   "title": "Bring things over",
+   "detail": "Bookmarks, history, passwords and extensions from another browser",
+   "more": "From another browser on this PC, or from a file it exported. You can also save and restore Search settings here.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "general.settingsFile",
+   "group": "browser",
+   "title": "Drift settings",
+   "detail": "Save or restore layout, tab, privacy and ad blocking choices",
+   "more": "You can include custom filter rules and subscription addresses when exporting. Personal images, passwords, browsing history and shortcuts stay out of the file.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "general.exportSpaces",
+   "group": "browser",
+   "title": "Export spaces",
+   "detail": "Every space, its pins, folders and open tabs, to a file",
+   "more": "A bookmarks file any browser imports, a folder per space with its pins and folders and its open tabs in a folder of their own; or Drift's own spaces file, which keeps colours and icons and comes back in through Bring Things Over › File…. Also in File › Export Spaces….",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "general.exportBookmarks",
+   "group": "browser",
+   "title": "Export bookmarks",
+   "detail": "A profile's bookmarks, to a file any browser imports",
+   "more": "The bookmarks file (.html) every browser brings in, of the window's profile, one profile to a file. Tidied with another tool, it comes back through Bring Things Over › File… with Replace Bookmarks… beside File…, in place of the ones it came from. Also in File › Export Bookmarks….",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "quit.confirm",
+   "group": "browser",
+   "title": "Confirm before quitting",
+   "detail": "Ask before Ctrl+Q or Quit closes the browser",
+   "more": "",
+   "keys": [
+    "quit.confirm"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.folder",
+   "group": "downloads",
+   "title": "Save to",
+   "detail": "",
+   "more": "",
+   "keys": [
+    "downloads"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.ask",
+   "group": "downloads",
+   "title": "Ask where to save each file",
+   "detail": "A save sheet for every download",
+   "more": "",
+   "keys": [
+    "downloads.ask"
+   ],
+   "parent": "",
+   "within": "downloads.folder",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.rememberFolder",
+   "group": "downloads",
+   "title": "Remember the last download folder",
+   "detail": "Start each save sheet in the folder you last chose in this space",
+   "more": "Search forgets the folder when it quits. Private downloads always start in the configured folder.",
+   "keys": [
+    "downloads.rememberFolder"
+   ],
+   "parent": "",
+   "within": "downloads.folder",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.extras",
+   "group": "downloads",
+   "title": "Downloads and local files",
+   "detail": "Downloads button, screenshots and Markdown previews",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "markdown.local",
+   "group": "downloads",
+   "title": "Preview Markdown files",
+   "detail": "Read Markdown links and edit local .md and .markdown files",
+   "more": "Web previews are read-only. Local edits stay in the tab until you save. Changes to this setting apply when you open or reload a file.",
+   "keys": [
+    "markdown.local"
+   ],
+   "parent": "",
+   "within": "downloads.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.button",
+   "group": "downloads",
+   "title": "Always show the downloads button",
+   "detail": "Off, it shows only while a file comes in",
+   "more": "",
+   "keys": [
+    "downloads.button"
+   ],
+   "parent": "",
+   "within": "downloads.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.icons",
+   "group": "downloads",
+   "title": "Icons for a download's buttons",
+   "detail": "Show in Finder, Resume and Remove as a folder, ▶ and a red ✕",
+   "more": "",
+   "keys": [
+    "downloads.icons"
+   ],
+   "parent": "",
+   "within": "downloads.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.speed",
+   "group": "downloads",
+   "title": "Show download speed",
+   "detail": "Show KB/s or MB/s beside each download's progress",
+   "more": "",
+   "keys": [
+    "downloads.speed"
+   ],
+   "parent": "",
+   "within": "downloads.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.twice",
+   "group": "downloads",
+   "title": "Warn before downloading a file again",
+   "detail": "Ask first when a file is already in Downloads",
+   "more": "A file still downloading is shown in Downloads instead of starting again. Not with Ask where to save on, whose sheet already asks, nor in private windows.",
+   "keys": [
+    "downloads.twice"
+   ],
+   "parent": "",
+   "within": "downloads.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "downloads.open",
+   "group": "downloads",
+   "title": "Open Downloads",
+   "detail": "From its button, Ctrl+Shift+J and History › Downloads",
+   "more": "In a tab, as the side panel's card floating by the downloads button, or in the side panel beside the page.",
+   "keys": [
+    "downloads.open"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "home.theme",
+   "group": "themes",
+   "title": "Home background",
+   "detail": "Paint the blank tab: a colour or a gradient",
+   "more": "Off by default, and only the blank tab shows it.",
+   "keys": [
+    "home.theme",
+    "home.theme.image",
+    "home.tuning",
+    "home.theme.behindSidebar"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "look",
+   "group": "theme",
+   "title": "Appearance",
+   "detail": "Light, dark, or whatever Windows is doing. Pages follow it too",
+   "more": "",
+   "keys": [
+    "look"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "pages.dusk",
+   "group": "theme",
+   "title": "Darken pages that stay light",
+   "detail": "Pages with no dark look of their own are darkened too",
+   "more": "Sites with a dark look of their own already follow it. Ctrl+Shift+D for the site you're on, Alt+Ctrl+Shift+D to pause everywhere.",
+   "keys": [
+    "pages.dusk"
+   ],
+   "parent": "look",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "inspector.colors",
+   "group": "theme",
+   "title": "Web Inspector",
+   "detail": "Colours like Chrome's, and dark even when Drift is light",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "inspector.chrome",
+   "group": "theme",
+   "title": "Chrome's colors in the Web Inspector",
+   "detail": "A flat tab strip, and DevTools' colors for the row and the code",
+   "more": "Off, the inspector is left as it comes. The panels and the tools stay Web Inspector's.",
+   "keys": [
+    "inspector.chrome"
+   ],
+   "parent": "",
+   "within": "inspector.colors",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "inspector.dark",
+   "group": "theme",
+   "title": "Keep the Web Inspector dark",
+   "detail": "The tools stay dark while Drift is light",
+   "more": "Off, it follows Appearance. Chrome's colors, when they're on, follow this too.",
+   "keys": [
+    "inspector.dark"
+   ],
+   "parent": "",
+   "within": "inspector.colors",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.layout",
+   "group": "window",
+   "title": "Tabs",
+   "detail": "Down a side as a column, or as icons only",
+   "more": "Icons only is a narrow column of each tab's icon, the title in a tooltip.",
+   "keys": [
+    "sidebar",
+    "sidebar.position",
+    "sidebar.icons"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "sidebar.icons.crossMiddle",
+   "group": "window",
+   "title": "Close button in the middle of the icon",
+   "detail": "Icons only: the tab you're on shows a big × as soon as the pointer is over it",
+   "more": "A click on it closes the tab, an easier target than the small × in the corner. Off, the × waits a moment in the tile's corner, and a click in the middle opens the address.",
+   "keys": [
+    "sidebar.icons.crossMiddle"
+   ],
+   "parent": "",
+   "within": "tabs.layout",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.icons.crossEvery",
+   "group": "window",
+   "title": "Close button on every tab",
+   "detail": "Icons only: any tab's × waits in its corner, not only the tab you're on",
+   "more": "A tab behind closes from its corner without being picked first. Pins keep no ×, so they're not closed by accident. Off, only the tab you're on has one.",
+   "keys": [
+    "sidebar.icons.crossEvery"
+   ],
+   "parent": "",
+   "within": "tabs.layout",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.hides",
+   "group": "window",
+   "title": "Hide the column until the pointer reaches the edge",
+   "detail": "The page takes the whole window; Ctrl+S keeps the tabs out",
+   "more": "",
+   "keys": [
+    "sidebar.hides"
+   ],
+   "parent": "tabs.layout",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.column",
+   "group": "window",
+   "title": "The column",
+   "detail": "How it folds and slides, its buttons, and the card in full screen",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "sidebar.slides",
+   "group": "window",
+   "title": "Slide the column in and out",
+   "detail": "A gentler slide when Ctrl+S or the window's edge brings the column out or puts it away",
+   "more": "With Reduce Motion on in System Settings › Accessibility › Display, the column fades in and out instead. With Reduce animations on, it comes and goes at once.",
+   "keys": [],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.liveReflow",
+   "group": "window",
+   "title": "Reflow the page while the column slides",
+   "detail": "The page follows the column on every frame, instead of resizing once it stops",
+   "more": "Off, the page keeps its size while the column slides over it and takes its new room once the slide is over, as before. On, New Tab pages and websites reflow frame by frame with the column; heavy pages may drop frames while it does.",
+   "keys": [],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.foldIcons",
+   "group": "window",
+   "title": "Ctrl+S makes the column icons only",
+   "detail": "The tabs stay in sight as a narrow column of icons; Ctrl+S again brings the titles back",
+   "more": "Off, Ctrl+S hides the column and the page takes the whole window. On, the pointer pushed against the window's edge opens the icons with their titles over the page, unless Only Ctrl+S brings the folded column back is on.",
+   "keys": [
+    "sidebar.foldIcons"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.icons.pills",
+   "group": "window",
+   "title": "Opened icons as one pill per tab",
+   "detail": "Tile and title together as one pill, with the tab's close and speaker at its end",
+   "more": "Off, the title sits beside the tile as it did, and the tile keeps its own corner cross and speaker.",
+   "keys": [
+    "sidebar.icons.pills"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.foldStays",
+   "group": "window",
+   "title": "Only Ctrl+S brings the folded column back",
+   "detail": "The pointer at the window's edge leaves a column folded with Ctrl+S folded",
+   "more": "Off, the pointer pushed against the window's edge, or flung past it, brings the folded column out over the page, as in Arc. A column hidden until the pointer reaches the edge still comes from the edge.",
+   "keys": [
+    "sidebar.foldStays"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "fold.saysOpenedBehind",
+   "group": "window",
+   "title": "Say when a link opens behind the folded column",
+   "detail": "“Opened in a new tab” at the window's foot; click it to go to the tab",
+   "more": "",
+   "keys": [
+    "fold.saysOpenedBehind"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "fold.loadingLine",
+   "group": "window",
+   "title": "Loading line along the page's top",
+   "detail": "A thin line along the top while a page is loading",
+   "more": "Off, only the ring on the tab says a page is loading.",
+   "keys": [
+    "fold.loadingLine"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "layout.cards",
+   "group": "window",
+   "title": "The page as a card",
+   "detail": "A little room around the page, with rounded corners",
+   "more": "Off, the page reaches the window's edges.",
+   "keys": [
+    "layout.cards"
+   ],
+   "parent": "tabs.layout",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "layout.cardsFullScreen",
+   "group": "window",
+   "title": "Keep the card in full screen",
+   "detail": "Off, the page goes edge to edge when the window fills the screen",
+   "more": "",
+   "keys": [
+    "layout.cardsFullScreen"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.floating",
+   "group": "window",
+   "title": "Float the hidden column as a card",
+   "detail": "Rounded floating sidebar when folded or hidden in edge to edge mode",
+   "more": "",
+   "keys": [
+    "sidebar.floating"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.squareFolded",
+   "group": "window",
+   "title": "Square window corners with the column folded away",
+   "detail": "Ctrl+S takes the window's rounded corners with the column, and gives them back with it",
+   "more": "",
+   "keys": [
+    "window.squareFolded"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.lightsFullScreen",
+   "group": "window",
+   "title": "Window buttons beside the tabs in full screen",
+   "detail": "Close and leave full screen without the pointer going to the top",
+   "more": "When the window fills the screen, its three buttons stay where they are in a window, in the column's corner or before the tabs across the top. The menu bar still comes down at the top of the screen.",
+   "keys": [
+    "window.lightsFullScreen"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.menuBarOver",
+   "group": "window",
+   "title": "Menu bar over the page in full screen",
+   "detail": "The page stays still as the menu bar comes down, rather than moving down with it",
+   "more": "Off, the tabs, the bars and the page move down by what the menu bar brings down at the top of the screen, as in Safari and Chrome. On, it lies over them, as before 1.0.17.",
+   "keys": [
+    "window.menuBarOver"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.top",
+   "group": "window",
+   "title": "Tabs across the top",
+   "detail": "Back, forward and reload on the left, and a shorter tab bar",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "toolbar.left",
+   "group": "window",
+   "title": "Back, forward and reload on the left",
+   "detail": "Beside the window's buttons, before the tabs",
+   "more": "",
+   "keys": [
+    "toolbar.left"
+   ],
+   "parent": "",
+   "within": "window.top",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.compact",
+   "group": "window",
+   "title": "Shorter tab bar",
+   "detail": "Only a few points above and below the tabs, for more of the page",
+   "more": "",
+   "keys": [
+    "tabs.compact"
+   ],
+   "parent": "",
+   "within": "window.top",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.shown",
+   "group": "window",
+   "title": "Always show the address bar",
+   "detail": "The page's full URL, always in sight to type in",
+   "more": "",
+   "keys": [
+    "address.shown"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.floatingOnCommand",
+   "group": "window",
+   "title": "Ctrl+L opens the floating address field",
+   "detail": "Click the address bar to type in it",
+   "more": "",
+   "keys": [
+    "address.floatingOnCommand"
+   ],
+   "parent": "address.shown",
+   "within": "address.shown",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.floatingOnClick",
+   "group": "window",
+   "title": "A click on the address bar opens the floating field",
+   "detail": "The whole address over the page to type in, as Arc's",
+   "more": "",
+   "keys": [
+    "address.floatingOnClick"
+   ],
+   "parent": "address.shown",
+   "within": "address.shown",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.pageColour",
+   "group": "window",
+   "title": "The address bar in the page's colour",
+   "detail": "With the address bar above the page: the row takes the colour along the page's top",
+   "more": "As Show only the site does, with the whole address still shown. A dark page gets a dark bar.",
+   "keys": [
+    "address.pageColour"
+   ],
+   "parent": "address.shown",
+   "within": "address.shown",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.paneToolbars",
+   "group": "window",
+   "title": "A toolbar on each page in Split View",
+   "detail": "With the address bar above the page: back, forward, reload and the address over each page",
+   "more": "As in Arc: each page of a split has its own row, its own address and a button to close it, rather than one row for the page you clicked last.",
+   "keys": [
+    "address.paneToolbars"
+   ],
+   "parent": "address.shown",
+   "within": "address.shown",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.panelBeside",
+   "group": "window",
+   "title": "A toolbar for the page beside the Side Panel",
+   "detail": "With the address bar above the page: the Side Panel reaches the window's top",
+   "more": "As with a toolbar on each page in Split View: the row above the page is the page's alone, rather than running on over the Side Panel too.",
+   "keys": [
+    "address.panelBeside"
+   ],
+   "parent": "address.shown",
+   "within": "address.shown",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.panelToolbar",
+   "group": "window",
+   "title": "Show Side Panel's toolbar",
+   "detail": "Back, forward, reload and the address over the Side Panel's own page",
+   "more": "At the same height as the page's toolbar beside it. Only for a website or an extension's page in the panel: Downloads keeps its own heading.",
+   "keys": [
+    "address.panelToolbar"
+   ],
+   "parent": "address.shown",
+   "within": "address.shown",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.width",
+   "group": "window",
+   "title": "Address width",
+   "detail": "Before the tabs across the top",
+   "more": "",
+   "keys": [
+    "address.width"
+   ],
+   "parent": "address.shown",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "address.place",
+   "group": "window",
+   "title": "Address bar position",
+   "detail": "With the tabs down a side",
+   "more": "Above the page, the address has a row of its own across the top of the page, as in Chrome: back, forward and reload before it, and the extensions after it. The sidebar gives those up while the row has them.",
+   "keys": [
+    "address.place"
+   ],
+   "parent": "address.shown",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "extensions.atTop",
+   "group": "window",
+   "title": "Extensions button at the top",
+   "detail": "Beside back, forward and reload, leaving the sidebar's bottom row to the spaces",
+   "more": "",
+   "keys": [
+    "extensions.atTop"
+   ],
+   "parent": "address.shown",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.glass",
+   "group": "window",
+   "title": "Glass",
+   "detail": "You see what is behind the window, blurred, through the tabs and the frame",
+   "more": "",
+   "keys": [
+    "window.glass"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.glass.pages",
+   "group": "window",
+   "title": "Pages on the glass",
+   "detail": "Pages leave out the ground they draw under themselves",
+   "more": "Where a site, or an extension's styles, leaves its own background out, the glass shows through the page. Most sites paint their own background and look the same.",
+   "keys": [
+    "window.glass.pages"
+   ],
+   "parent": "",
+   "within": "window.glass",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.glass.dark",
+   "group": "window",
+   "title": "Dark layer",
+   "detail": "Black over the glass, so text reads over a bright desktop",
+   "more": "",
+   "keys": [
+    "window.glass.dark"
+   ],
+   "parent": "",
+   "within": "window.glass",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.glass.clear",
+   "group": "window",
+   "title": "Transparency",
+   "detail": "From the space's colour on the glass to clear glass",
+   "more": "",
+   "keys": [
+    "window.glass.clear"
+   ],
+   "parent": "window.glass",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "window.glass.grain",
+   "group": "window",
+   "title": "Grain",
+   "detail": "A fine speckle over the glass",
+   "more": "",
+   "keys": [
+    "window.glass.grain"
+   ],
+   "parent": "window.glass",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.liquid",
+   "group": "tablook",
+   "title": "Liquid Glass tab",
+   "detail": "The tab you're on sits under a pane of glass that slides to the next tab",
+   "more": "It bends the tabs it passes over. Split pages keep their grey, and pinned squares in colour their own look; pinned squares follow Glass on pinned squares. Under Reduce Motion it goes straight to the tab you pick.",
+   "keys": [
+    "tabs.liquid"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.liquid.pins",
+   "group": "tablook",
+   "title": "Glass on pinned squares",
+   "detail": "The pinned square you're on sits under the glass too",
+   "more": "",
+   "keys": [
+    "tabs.liquid.pins"
+   ],
+   "parent": "",
+   "within": "tabs.liquid",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.roomy",
+   "group": "tablook",
+   "title": "Roomier tabs",
+   "detail": "Taller rows, larger titles and bigger pinned squares in the column",
+   "more": "",
+   "keys": [
+    "sidebar.roomy"
+   ],
+   "parent": "tabs.layout",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.roomy.squares",
+   "group": "tablook",
+   "title": "Bigger pinned squares",
+   "detail": "The pinned squares grow with the rows; off, they keep their usual size",
+   "more": "",
+   "keys": [
+    "sidebar.roomy.squares"
+   ],
+   "parent": "",
+   "within": "sidebar.roomy",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.corner",
+   "group": "tablook",
+   "title": "Pinned square corners",
+   "detail": "From sharp, boxy corners to round ones",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "sidebar.roomy",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.size",
+   "group": "tablook",
+   "title": "Pinned square size",
+   "detail": "As many to a row as fit, or fewer and wider",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "sidebar.roomy",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.doorsUp",
+   "group": "tablook",
+   "title": "Buttons at the top",
+   "detail": "Bookmarks, extensions and downloads beside back, forward and reload, when they fit",
+   "more": "",
+   "keys": [
+    "sidebar.doorsUp"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.evenHelm",
+   "group": "tablook",
+   "title": "Space out back, forward and reload",
+   "detail": "In their own row under the window's buttons in a narrow sidebar, each in an equal share",
+   "more": "When the sidebar is pulled too narrow for them beside the window's buttons, back, forward and reload go down to a row of their own. Off, they sit together at its start; on, each sits in the middle of an equal share of it, 4 points apart as the pinned squares are, so where three pins fit in a row they line up over them. In full screen, with the window's buttons gone, they keep the top row and space out across it the same way, unless the sidebar button or Buttons at the top shares that row.",
+   "keys": [
+    "sidebar.evenHelm"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.still",
+   "group": "window",
+   "title": "Move the window by its top only",
+   "detail": "The empty sidebar under the tabs no longer drags the window",
+   "more": "Off, a press-drag anywhere empty in the sidebar moves the window, as a title bar does. On, only the band at the top with the window's buttons moves it; double-click and right-click under the tabs work as before.",
+   "keys": [
+    "sidebar.still"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.arc",
+   "group": "window",
+   "title": "Arc-style sidebar",
+   "detail": "A compact grid of favourites, the tab you're on as a raised card, guides in pin folders",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "extensions.atAddress",
+   "group": "tablook",
+   "title": "Extensions at the address",
+   "detail": "Pinned extensions beside the address when they fit, in rows under it when they don't",
+   "more": "",
+   "keys": [
+    "extensions.atAddress"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "buttons.shown",
+   "group": "tablook",
+   "title": "Buttons",
+   "detail": "Untick any you reach with the keys: the tabs get the room",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "helm.shown",
+   "group": "tablook",
+   "title": "Back, forward and reload",
+   "detail": "Untick any you reach with the keys: the tabs get the room",
+   "more": "Ctrl+[, Ctrl+] and Ctrl+R work whichever are shown. In the column they sit beside the window's buttons; across the top, at the row's end.",
+   "keys": [
+    "helm.back.hidden",
+    "helm.forward.hidden",
+    "helm.reload.hidden"
+   ],
+   "parent": "",
+   "within": "buttons.shown",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "foot.shown",
+   "group": "tablook",
+   "title": "Buttons under the column",
+   "detail": "Untick New tab, extensions, bookmarks or your profile to hide its button",
+   "more": "New tab is the row under the tabs, or above them with New tab row on top; Ctrl+T, a double-click below the tabs and the column's menu still open one. Across the top, the other buttons sit at the row's end. A pinned extension keeps its own button, and Bookmarks and Settings › Extensions are still in the menus.",
+   "keys": [
+    "column.newTab.hidden",
+    "foot.extensions.hidden",
+    "foot.bookmarks.hidden",
+    "foot.profile.hidden"
+   ],
+   "parent": "",
+   "within": "buttons.shown",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "sidebar.foldButton",
+   "group": "tablook",
+   "title": "Sidebar button",
+   "detail": "Beside the window's buttons, to hide the sidebar as Ctrl+S does",
+   "more": "With the sidebar hidden, Ctrl+S or the pointer at the window's edge brings it back; the button then keeps it out. With the address bar above the page, the button stays at the bar's start while the sidebar is hidden, as Arc's does, and brings it back.",
+   "keys": [
+    "sidebar.foldButton"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.narrowIcons",
+   "group": "tablook",
+   "title": "Narrow to icons",
+   "detail": "Pull the sidebar past its narrowest and it turns into a strip of site icons",
+   "more": "The strip keeps the space's colour and shows letters or icons as the tabs do. Back, forward and reload stay on their keys, or under the window's buttons with the switch below. Pull its edge back out, or press Ctrl+S, for titles again.",
+   "keys": [
+    "sidebar.narrowIcons"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.narrowIcons.helm",
+   "group": "tablook",
+   "title": "Back, forward and reload in the strip",
+   "detail": "One above the other under the window's buttons, as with icons only",
+   "more": "Off, the strip of icons leaves them out and they stay on their keys: Ctrl+[, Ctrl+] and Ctrl+R. With the address bar above the page, they're there instead.",
+   "keys": [
+    "sidebar.narrowIcons.helm"
+   ],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sidebar.player",
+   "group": "tablook",
+   "title": "What's playing in other tabs",
+   "detail": "At the foot of the sidebar, to pause it, play it again or go to it",
+   "more": "A tab playing sound while you're on another one shows above the sidebar's foot.",
+   "keys": [
+    "sidebar.player"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "",
+   "group": "window",
+   "title": "Spotify in the sidebar",
+   "detail": "The song playing in your Spotify app shows at the foot of the sidebar",
+   "more": "Pause, play, skip or go back, or bring Spotify to the front from its row. macOS asks once whether Search may control Spotify; no Spotify account is connected. The Album art row loads the song's cover from Spotify's image server.",
+   "keys": [],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "",
+   "group": "window",
+   "title": "Spotify row",
+   "detail": "Thin, or taller with the song’s album cover and two lines",
+   "more": "Album art shows the track’s cover beside the song and artist on two lines, with the same previous, pause or play and next buttons. Thin keeps the single line and small Spotify icon.",
+   "keys": [],
+   "parent": "",
+   "within": "window.column",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "glyph",
+   "group": "tablook",
+   "title": "Tabs show",
+   "detail": "A letter or the site's icon",
+   "more": "Beside the title, and on a pinned square.",
+   "keys": [
+    "glyph"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.highContrast",
+   "group": "tablook",
+   "title": "High contrast text",
+   "detail": "Tab titles in black or white, instead of soft grey",
+   "more": "",
+   "keys": [
+    "tabs.highContrast"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.pinCounts",
+   "group": "tablook",
+   "title": "Show counts on pins",
+   "detail": "A pinned page's unread count, as a badge on its icon",
+   "more": "",
+   "keys": [
+    "tabs.pinCounts"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "bookmarks.bar",
+   "group": "tablook",
+   "title": "Show the bookmarks bar",
+   "detail": "Your bookmarks in a row above the page",
+   "more": "",
+   "keys": [
+    "bookmarks.bar"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.side",
+   "group": "tablook",
+   "title": "Show the bookmarks bar in the sidebar",
+   "detail": "At the top of the sidebar in every space, its folders opening inline",
+   "more": "A row for each bookmark and folder on the bar, before your pinned rows, instead of above the page. A click on a folder opens it inline, its bookmarks and folders indented under it, and another click folds it away; folders stay open as you left them. With the sidebar icons only, a folder opens as a menu, as on the bar.",
+   "keys": [
+    "bookmarks.side"
+   ],
+   "parent": "bookmarks.bar",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.side.reuse",
+   "group": "tablook",
+   "title": "Bookmarks go to their open tab",
+   "detail": "A click in the sidebar goes to the tab already on that page, if there is one",
+   "more": "",
+   "keys": [
+    "bookmarks.side.reuse"
+   ],
+   "parent": "",
+   "within": "bookmarks.side",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.extras",
+   "group": "tablook",
+   "title": "Bookmarks bar",
+   "detail": "Icons only, or only on new tabs",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "bookmarks.iconsOnly",
+   "group": "tablook",
+   "title": "Show icons only on the bookmarks bar",
+   "detail": "Each bookmark as its site's icon, its name on hover",
+   "more": "Folders keep their names. With the bookmarks in the sidebar, they sit side by side there as tiles. A bookmark you renamed to nothing already shows its icon alone.",
+   "keys": [
+    "bookmarks.iconsOnly"
+   ],
+   "parent": "",
+   "within": "bookmarks.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.newTabOnly",
+   "group": "tablook",
+   "title": "Show the bookmarks bar only on new tabs",
+   "detail": "Hidden while a page is open, as Chrome and Edge can",
+   "more": "The bar comes back as soon as the tab on screen is a new one, also with the column folded away.",
+   "keys": [
+    "bookmarks.newTabOnly"
+   ],
+   "parent": "",
+   "within": "bookmarks.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "motion.extras",
+   "group": "motion",
+   "title": "Motion",
+   "detail": "Fewer animations, download arcs, or snappier space switches",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "motion.downloads",
+   "group": "motion",
+   "title": "Animate downloads",
+   "detail": "A new download arcs into the downloads button, and a check shows when it's in",
+   "more": "From where you clicked. Skipped with Reduce Motion; the Saved line still says when a file is in.",
+   "keys": [
+    "motion.downloads"
+   ],
+   "parent": "",
+   "within": "motion.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "motion.snappySpaces",
+   "group": "motion",
+   "title": "Snappier space switches",
+   "detail": "Quicker spring when changing spaces by click or key; swipes stay as they are",
+   "more": "Uses a tighter spring and a brief press on the space button when switching by click or shortcut, closer to Arc. Trackpad swipes are unchanged, and Reduce animations still skips the slide.",
+   "keys": [],
+   "parent": "",
+   "within": "motion.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "motion.instant",
+   "group": "motion",
+   "title": "Reduce animations",
+   "detail": "Switching tabs and panels happens at once, without sliding or fading",
+   "more": "For Drift alone, whatever Windows' own animation setting says.",
+   "keys": [],
+   "parent": "",
+   "within": "motion.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.newPlace",
+   "group": "newtabs",
+   "title": "New tab position",
+   "detail": "Where a link or Ctrl+T's new tab goes in the row",
+   "more": "After current puts a link you Ctrl-click right after its page. Pins stay first. Top also puts the New tab row above the tabs.",
+   "keys": [
+    "tabs.newPlace"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.newRowTop",
+   "group": "newtabs",
+   "title": "New tab row on top",
+   "detail": "Put the New tab row above the tabs in the column",
+   "more": "",
+   "keys": [
+    "column.newTab.top"
+   ],
+   "parent": "",
+   "within": "tabs.newPlace",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.privateWindow",
+   "group": "newtabs",
+   "title": "Open private tabs in a separate window",
+   "detail": "Ctrl+Shift+N and Open in Private Tab use one private window for each profile",
+   "more": "",
+   "keys": [
+    "tabs.privateWindow"
+   ],
+   "parent": "",
+   "within": "tabs.newPlace",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.newPrivate",
+   "group": "newtabs",
+   "title": "New tabs are private",
+   "detail": "Ctrl+T, the + button and Ctrl+N open a private tab",
+   "more": "With private tabs in a separate window, they open there. Pinned tabs, the tabs brought back at launch, links from a regular tab and New Tab in Group stay as they are.",
+   "keys": [
+    "tabs.newPrivate"
+   ],
+   "parent": "",
+   "within": "tabs.newPlace",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.newEveryTime",
+   "group": "newtabs",
+   "title": "Ctrl+T always opens another tab",
+   "detail": "Even with an empty new tab open, as in Safari",
+   "more": "Off, Ctrl+T goes to the empty new tab you already have, so no row of empty tabs builds up.",
+   "keys": [
+    "tabs.newEveryTime"
+   ],
+   "parent": "",
+   "within": "tabs.newPlace",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.newAfterCurrent",
+   "group": "newtabs",
+   "title": "Ctrl+T opens after current too",
+   "detail": "Ctrl+T's new tab goes right after the tab you're on, as a Ctrl-clicked link does",
+   "more": "",
+   "keys": [
+    "tabs.newAfterCurrent"
+   ],
+   "parent": "",
+   "within": "tabs.newPlace",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.groupCommandLinks",
+   "group": "newtabs",
+   "title": "Group Ctrl-clicked links",
+   "detail": "Keep links you Ctrl-click in a tab group with the page they came from",
+   "more": "The first Ctrl-click makes a group named for the site. Links from a group stay in it. Pins and private tabs stay outside groups.",
+   "keys": [
+    "tabs.groupCommandLinks"
+   ],
+   "parent": "",
+   "within": "tabs.newPlace",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.frontBeside",
+   "group": "newtabs",
+   "title": "Links opened in front go beside their page",
+   "detail": "A link that opens a new tab lands right after the tab it came from",
+   "more": "In the order you click them, as Ctrl-clicks do, while you go back and forth between the page and the tabs it opened. Going to any other tab starts again right after the page.",
+   "keys": [
+    "tabs.frontBeside"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "tabs.newAfterLast",
+   "group": "closing",
+   "title": "Leave a new tab when the last tab closes",
+   "detail": "Otherwise you land on a pinned tab",
+   "more": "",
+   "keys": [
+    "tabs.newAfterLast"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "tabs.closeShortcut",
+   "group": "closing",
+   "title": "What Ctrl+W closes",
+   "detail": "By default, grouped tabs are put away: their pages unload and their rows stay",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "tabs.closeGroupedTabs",
+   "group": "closing",
+   "title": "Ctrl+W closes grouped tabs in one press",
+   "detail": "Off: Ctrl+W puts the page away and keeps the tab in its group",
+   "more": "Right-click a grouped tab and choose Put Away to keep its row. Reopen a closed tab with Ctrl+Shift+T.",
+   "keys": [
+    "tabs.closeGroupedTabs"
+   ],
+   "parent": "",
+   "within": "tabs.closeShortcut",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.keepWindow",
+   "group": "closing",
+   "title": "Keep the window when its last tab closes",
+   "detail": "Ctrl+W on the last, empty tab leaves it",
+   "more": "",
+   "keys": [
+    "tabs.keepWindow"
+   ],
+   "parent": "",
+   "within": "tabs.closeShortcut",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.closeWindowWithPage",
+   "group": "closing",
+   "title": "Close the window with its last page",
+   "detail": "Ctrl+W on the only page closes the window instead of leaving an empty tab",
+   "more": "As in Safari and Chrome. Only when the page is the window's only tab: with pins or groups beside it nothing changes. Ctrl+Shift+T brings the window back with its page. The other end of Keep the window when its last tab closes: turning one on turns the other off.",
+   "keys": [
+    "tabs.closeWindowWithPage"
+   ],
+   "parent": "",
+   "within": "tabs.closeShortcut",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.closeUnderField",
+   "group": "closing",
+   "title": "Ctrl+W closes the tab under the address field",
+   "detail": "Otherwise it puts the field away first",
+   "more": "For the field Ctrl+L or Ctrl+K raised over a page, as in Safari and Chrome. Ctrl+T's floating new tab is still only put away, and Escape always puts the field away.",
+   "keys": [
+    "tabs.closeUnderField"
+   ],
+   "parent": "",
+   "within": "tabs.closeShortcut",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.closeGoesBack",
+   "group": "closing",
+   "title": "Closing a tab goes back to the one before",
+   "detail": "Otherwise you land on the tab beside it",
+   "more": "",
+   "keys": [
+    "tabs.closeGoesBack"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.closeAfterApp",
+   "group": "closing",
+   "title": "Close the leftover tab when a link opens an app",
+   "detail": "The page that sent you to an app, like Zoom, closes once you're there",
+   "more": "Only a tab a link opened, from another app or a page. Pinned tabs, and email or phone links, stay.",
+   "keys": [
+    "tabs.closeAfterApp"
+   ],
+   "parent": "",
+   "within": "tabs.closeGoesBack",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.swipeBackCloses",
+   "group": "closing",
+   "title": "Swipe back closes a tab a link opened",
+   "detail": "Back to the tab you were on, as Safari and Arc do",
+   "more": "On the page a link opened in a new tab, with nothing before it, a swipe back shows a cross and closes the tab, then goes to the tab you viewed last. Pages you clicked through in the tab go back as usual first. Only the swipe: a mouse's back button does nothing there, as before.",
+   "keys": [
+    "tabs.swipeBackCloses"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "home.grid",
+   "group": "newtabs",
+   "title": "Show the Home bookmarks on a new tab",
+   "detail": "The sites of your bookmark folder called Home, under the address field",
+   "more": "Make a folder called Home in Bookmarks and put sites in it: a blank tab shows up to 16 of them as tiles with their names, in the order you keep them.",
+   "keys": [
+    "home.grid"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "home.tiles",
+   "group": "newtabs",
+   "title": "Your sites on a new tab",
+   "detail": "Small chips of your sites under the address field; add, edit and move them there",
+   "more": "Click + to add a site, or right-click a tab and choose Add to New Tabs. Right-click a chip to edit or remove it, or click the × that shows on hover; drag chips to reorder them, or select one with Tab and press Ctrl+ with an arrow. Up to 12. They’re kept in your bookmark folder called Home, so each profile has its own and they sync with your bookmarks. Private tabs show them but don’t change them, and a new tab never fetches anything for them.",
+   "keys": [
+    "home.tiles"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.undoReopens",
+   "group": "closing",
+   "title": "Ctrl+Z reopens a closed tab",
+   "detail": "Right after closing it, as Ctrl+Shift+T would; tabs just moved into a folder or group go back too",
+   "more": "Only while closing or moving them is the last thing you did: type or click anything else and Ctrl+Z undoes as before. A page that uses Ctrl+Z itself, such as a document or a drawing, keeps it. Several tabs moved together go back together.",
+   "keys": [
+    "tabs.undoReopens"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "tabs.switcher",
+   "group": "closing",
+   "title": "The Ctrl+Tab switcher",
+   "detail": "What a quick Ctrl+Tab goes to, and whether pins are in it",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "tabs.switcherBehindFirst",
+   "group": "closing",
+   "title": "Ctrl+Tab goes to a link opened behind",
+   "detail": "Otherwise a quick Ctrl+Tab goes back to the tab you were on before",
+   "more": "A link you Ctrl-click, middle-click or open with Open Link in New Tab comes right after the page in the Ctrl+Tab switcher, the newest first. Off, it comes after the tab you were on before.",
+   "keys": [
+    "tabs.switcherBehindFirst"
+   ],
+   "parent": "",
+   "within": "tabs.switcher",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.switcherLeavesOutPins",
+   "group": "closing",
+   "title": "The Ctrl+Tab switcher leaves out pinned tabs",
+   "detail": "Otherwise pinned tabs appear alongside regular tabs",
+   "more": "When on, pinned tabs stay in their places and do not appear in the Ctrl+Tab switcher grid. Off, the switcher includes pinned tabs that are awake or in front.",
+   "keys": [
+    "tabs.switcherLeavesOutPins"
+   ],
+   "parent": "",
+   "within": "tabs.switcher",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.keysLeaveOutPins",
+   "group": "closing",
+   "title": "Pins counted by Next Tab, Previous Tab and Ctrl+1–9",
+   "detail": "Count all pinned tabs, pinned squares only, or no pinned tabs",
+   "more": "The keys always count regular tabs. Pinned squares only counts the squares first and passes over pinned rows, inside and outside folders.",
+   "keys": [],
+   "parent": "",
+   "within": "tabs.switcher",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.numberStays",
+   "group": "closing",
+   "title": "Ctrl+1–9 always stay on the tab",
+   "detail": "A pin's number pressed again stays on the pin, rather than going back",
+   "more": "",
+   "keys": [
+    "tabs.numberStays"
+   ],
+   "parent": "",
+   "within": "tabs.switcher",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.lazy",
+   "group": "newtabs",
+   "title": "Load background tabs when you go to them",
+   "detail": "A link opened behind the page waits until you go to its tab",
+   "more": "",
+   "keys": [
+    "tabs.lazy"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.popupWindows",
+   "group": "newtabs",
+   "title": "Open sized pop-ups in small windows",
+   "detail": "A site that asks for a small window gets one, not a tab",
+   "more": "A call, a sign-in or a chat asking for a window its size gets one, as in Safari. Pop-up blocking still applies.",
+   "keys": [
+    "tabs.popupWindows"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "tabs.sleep",
+   "group": "memory",
+   "title": "Sleep tabs you aren't using",
+   "detail": "A resting tab stops running and uses less memory until you go back to it",
+   "more": "Pinned tabs, sound and anything typed in the page's fields stay awake. What is typed in a frame from another site can't be seen.",
+   "keys": [
+    "tabs.sleep"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "",
+   "group": "memory",
+   "title": "Limit memory of open pages",
+   "detail": "Past it, the tabs used longest ago sleep first, until the others fit",
+   "more": "Pinned tabs in the space you're in sleep too, in their place. The page you're on, tabs used in the last five minutes, sound, calls, downloads, anything typed, sites kept awake and pins that may notify stay awake, so the total can still go over.",
+   "keys": [],
+   "parent": "",
+   "within": "tabs.sleep",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.sleep.selfSaving",
+   "group": "memory",
+   "title": "Sleep pages that save by themselves, like Google Docs",
+   "detail": "Docs, Sheets and Slides sleep even with something typed in them",
+   "more": "Off, anything typed keeps a tab awake. Put Tab to Sleep asks first either way.",
+   "keys": [
+    "tabs.sleep.selfSaving"
+   ],
+   "parent": "",
+   "within": "tabs.sleep",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "panel.keeps",
+   "group": "memory",
+   "title": "Keep the Side Panel's website when it closes",
+   "detail": "It opens again at once, as you left it. Off, it starts over",
+   "more": "The last website you closed in each window stays in memory. After a relaunch, or when memory runs short, it loads again on the page you were on.",
+   "keys": [
+    "panel.keeps"
+   ],
+   "parent": "",
+   "within": "tabs.sleep",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.marks",
+   "group": "tabbar",
+   "title": "Tab titles and indicators",
+   "detail": "Sleeping tabs, shortcut numbers, memory on hover, tidy titles and GitHub pull requests",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "tabs.sleep.dim",
+   "group": "memory",
+   "title": "Dim sleeping tabs",
+   "detail": "A resting tab's title and icon fade until you go to it",
+   "more": "",
+   "keys": [
+    "tabs.sleep.dim"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.sleep.dimWaitingPins",
+   "group": "memory",
+   "title": "Dim pins not opened since launch",
+   "detail": "A pin holding no page yet fades until you open it",
+   "more": "Pinned squares fade by themselves; pins listed as rows fade with Dim sleeping tabs on. Pins in the space you're in stay awake once opened, unless there's a memory limit. Off, a pin waiting since launch looks like the others.",
+   "keys": [
+    "tabs.sleep.dimWaitingPins"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.keepAwakeRing",
+   "group": "tabbar",
+   "title": "Ring kept-awake tabs in their icon's colours",
+   "detail": "A ring in the favicon's colours on a tab kept awake, while it holds its page",
+   "more": "The ring follows Keep This Site Awake on a site's card. A kept-awake tab you're on keeps its open look without one; one put down or asleep has none. A letter pin or one of Drift's own pages gets a grey ring. Shown on rows and pinned squares.",
+   "keys": [
+    "tabs.keepAwakeRing"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.colours",
+   "group": "memory",
+   "title": "Pinned squares in colour",
+   "detail": "Sleeping squares don't dim; the one you're on has a border in its icon's colours",
+   "more": "As in Arc: the square you're on is solid (white in a light window, dark grey in a dark one), and its border carries the icon's colours where they sit in it. A black logo gives a black border and one on a white tile a light grey; a letter, or one of Drift's own pages, gets grey. The squares at the top of the column only.",
+   "keys": [
+    "pins.colours"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.memory",
+   "group": "memory",
+   "title": "Show tab memory on hover",
+   "detail": "The memory the page's WebKit process uses, in place of the tab's title",
+   "more": "Rest the pointer on a tab for a second to see it, in the column, the top bar and Split View. Pages can share a process, so two tabs can show the same number. A sleeping or empty tab keeps its title.",
+   "keys": [
+    "tabs.memory"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.close.after",
+   "group": "memory",
+   "title": "Close tabs you leave alone",
+   "detail": "Pinned tabs stay. Ctrl+Shift+T brings one back",
+   "more": "",
+   "keys": [
+    "tabs.close.after"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.shortcuts",
+   "group": "tabbar",
+   "title": "Show tab numbers while Ctrl is held",
+   "detail": "Which tab each Ctrl+1–9 selects; with a button per space, Ctrl+ numbers the spaces",
+   "more": "",
+   "keys": [
+    "tabs.shortcuts"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.groupColourBelow",
+   "group": "tabbar",
+   "title": "Show group colour below the last tab",
+   "detail": "In the sidebar, leave as much colour below the last tab as beside it",
+   "more": "",
+   "keys": [
+    "tabs.groupColourBelow"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.pullRequestStatus",
+   "group": "tabbar",
+   "title": "Show GitHub pull request status on tabs",
+   "detail": "An icon beside the title for open, draft, merged or closed pull requests",
+   "more": "Read from the PR header on github.com. If the page doesn't identify the pull request and its state, no icon appears.",
+   "keys": [
+    "tabs.pullRequestStatus"
+   ],
+   "parent": "",
+   "within": "tabs.marks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.address",
+   "group": "tabbar",
+   "title": "Show the address on the tab you're on",
+   "detail": "Its site in place of its title; the title comes back under the pointer",
+   "more": "The page chooses its title, not its address. Look-alike names in other alphabets show as they really are, and plain http says Not secure. Off, the tab you're on still says so for those two.",
+   "keys": [
+    "tabs.address"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.click",
+   "group": "tabbar",
+   "title": "Clicks on and beside the tabs",
+   "detail": "Rename tabs, copy selected addresses, or zoom from beside the tabs",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "tabs.copySelectedAddresses",
+   "group": "tabbar",
+   "title": "Copy selected tab addresses",
+   "detail": "Copy Address puts each selected tab's URL on its own line",
+   "more": "Select tabs with Ctrl+- or ⇧-click, then use Tab › Copy Address (Ctrl+Shift+C by default). If fewer than two selected tabs have an address, Copy Address still copies the page in front.",
+   "keys": [
+    "tabs.copySelectedAddresses"
+   ],
+   "parent": "",
+   "within": "tabs.click",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.clickKeepsName",
+   "group": "tabbar",
+   "title": "Clicking the tab you're on keeps its name",
+   "detail": "Its address is edited in the address bar above, or with Ctrl+L",
+   "more": "With Always show the address bar on, in Settings › Appearance › Window: a click on the tab you're on leaves its title as it is, so the tabs stay a list of names. Rename is still in the tab's right-click menu, and Site Information… still shows the site card.",
+   "keys": [
+    "tabs.clickKeepsName"
+   ],
+   "parent": "",
+   "within": "tabs.click",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.clickRenames",
+   "group": "tabbar",
+   "title": "Double click to rename",
+   "detail": "A double-click on a tab opens its name to type over",
+   "more": "A double-click on a tab opens its name to type over, as Rename in its right-click menu does. A click on the tab you're on still opens its address, a moment later, once it can't be the start of a double-click.",
+   "keys": [
+    "tabs.clickRenames"
+   ],
+   "parent": "",
+   "within": "tabs.click",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.clearKeepsFront",
+   "group": "tabbar",
+   "title": "Clear keeps the tab you're on",
+   "detail": "The first click keeps the tab on screen and any tabs you've picked",
+   "more": "Clear, on the line over your tabs, leaves the tab on screen, both halves of a split, and tabs picked with Ctrl+- or ⇧-click. Click Clear again to close the remaining loose tabs. Ctrl+Shift+T brings back what a click closed.",
+   "keys": [
+    "tabs.clearKeepsFront"
+   ],
+   "parent": "",
+   "within": "tabs.click",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.mirror",
+   "group": "tabwindows",
+   "title": "Same tabs in every window",
+   "detail": "Every window shows the same open tabs in a space",
+   "more": "A tab opened, closed, moved, grouped or renamed in one window is so in the others. Each window shows the page on its own, so the same tab can be open in two windows at once. Private tabs stay in their window, and closing a window leaves its tabs in the others.",
+   "keys": [
+    "tabs.mirror"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.livePages",
+   "group": "tabwindows",
+   "title": "Move the page to the window you're using",
+   "detail": "One live page for each tab, as in Arc, not one in each window",
+   "more": "Pick a tab in another window and its page comes over as it was, without loading again: what you typed, where you'd scrolled, a video, a call or a peek over it. The window it left shows Showing in another window, with Bring here. Closing the window that has the page leaves it in another window on the same space. Pins too, between windows on the same space; a private pin stays in its window.",
+   "keys": [
+    "tabs.livePages"
+   ],
+   "parent": "tabs.mirror",
+   "within": "tabs.mirror",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.outPinless",
+   "group": "tabwindows",
+   "title": "Tabs dragged out open in a window without pins",
+   "detail": "A clean window with only its own open tabs, as in Arc",
+   "more": "A tab dragged to another screen, or Move to New Window, opens a window that leaves the pinned squares, rows and folders out, and the column's spaces, bookmarks and downloads with them: back, forward and reload, the address, the space's name, its open tabs, New tab and the extensions are what it shows. Pins stay as they are in your other windows. Window › Hide Pins in This Window or Show Pins in This Window changes any window, the first one too, and each window keeps its choice.",
+   "keys": [
+    "tabs.outPinless"
+   ],
+   "parent": "",
+   "within": "tabs.mirror",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "search.engine",
+   "group": "search",
+   "title": "Search with",
+   "detail": "Where words that aren't an address go",
+   "more": "",
+   "keys": [
+    "search.engine",
+    "search.custom",
+    "search.customSuggest"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "search.shift",
+   "group": "search",
+   "title": "Shift+Enter searches with",
+   "detail": "Off: Shift+Enter does what Enter does",
+   "more": "A second engine one key away: Enter asks your default, Shift+Enter asks this one, with exactly what you typed.",
+   "keys": [
+    "search.shift",
+    "search.shiftCustom"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "search.suggest",
+   "group": "search",
+   "title": "Suggestions from your search engine",
+   "detail": "What you type goes to your search engine, which suggests searches",
+   "more": "Its suggestions show under the address field. A custom engine can be given one under Search with. Never an address. Long codes and numbers are held back, but don't type passwords here.",
+   "keys": [
+    "search.suggest"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "field.top",
+   "group": "search",
+   "title": "Enter takes the top suggestion",
+   "detail": "Enter goes to the place on top of the list, not a search for what you typed",
+   "more": "The first place under the field is picked as you type, so no arrow key is needed. ↑ lets go of it, and Enter searches what you typed. An address typed out still goes where it says.",
+   "keys": [
+    "field.top"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "search.keywords",
+   "group": "search",
+   "title": "Site shortcuts",
+   "detail": "A word before your search sends it to that site: \"yt cats\"",
+   "more": "",
+   "keys": [
+    "search.keywords"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "links.little",
+   "group": "links",
+   "title": "Open links from other apps in",
+   "detail": "A quick look, or a tab in Drift",
+   "more": "A small window closes with Escape or becomes a tab with Open in Search (Ctrl+O). A tab opens in the space your browser window shows. Space routing, the space chooser and reuse of open tabs still apply.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "links.little.tabs",
+   "group": "links",
+   "title": "Go to a tab that has the page",
+   "detail": "A link from another app switches to that tab instead of opening the page again",
+   "more": "",
+   "keys": [
+    "links.little.tabs"
+   ],
+   "parent": "",
+   "within": "links.little",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "reader.follows",
+   "group": "reading",
+   "title": "Reading mode follows light and dark",
+   "detail": "In a dark window the article is light on dark",
+   "more": "A small switch in its corner makes an article light, dark or as the window is, kept for the next one.",
+   "keys": [
+    "reader.follows"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "",
+   "group": "video",
+   "title": "Show YouTube’s Skip Ad in floating video",
+   "detail": "In Drift’s window, when YouTube lets you skip the ad",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "float.style",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "float.own",
+   "group": "video",
+   "title": "Float the video on its own",
+   "detail": "A playing video comes out when you leave its tab, or Drift",
+   "more": "Ctrl+Shift+P still floats one by hand.",
+   "keys": [
+    "float.leave",
+    "float.away"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "",
+   "group": "video",
+   "title": "I scroll down the page",
+   "detail": "It goes into picture in picture while you read on, and back when you scroll to it",
+   "more": "Once almost half of it is out of the page. Always picture in picture, whichever floating video is chosen: Drift's window would take the page along. Its own button, or Ctrl+Shift+P, brings the video back and scrolls to it.",
+   "keys": [],
+   "parent": "",
+   "within": "float.own",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "float.minimize",
+   "group": "video",
+   "title": "Minimize the floating video",
+   "detail": "A button tucks the floating video small. The same button brings it back",
+   "more": "",
+   "keys": [
+    "float.minimize"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "meet.pip",
+   "group": "video",
+   "title": "Google Meet's own mini window",
+   "detail": "Leave a Meet call's tab and the call comes along in a small window, with Meet's buttons",
+   "more": "As in Chrome: the call's tiles and Meet's own mute, camera and leave, in a corner over every app. It closes when you go back to the call, or with Meet's own back-to-tab button. Meet is told Drift is Chrome, which it asks for.",
+   "keys": [
+    "meet.pip"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "media.click",
+   "group": "video",
+   "title": "Auto-play",
+   "detail": "Whether videos start by themselves, and with their sound",
+   "more": "As in Safari. Stop Media with Sound lets a muted video start and keeps sound waiting for a click; a site's card can let it play sound. Allow All lets every site play with sound, Never lets none start until clicked.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "video.keys",
+   "group": "video",
+   "title": "Space and arrow keys control videos",
+   "detail": "Space plays or pauses a clicked video, and ← → skip five seconds, as in Chrome",
+   "more": "For videos with the browser's own controls. Players a site draws itself, as on YouTube, keep their own keys.",
+   "keys": [
+    "video.keys"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "fullscreen.extras",
+   "group": "video",
+   "title": "Full screen",
+   "detail": "A separate desktop for the video, full screen in this window, or Esc twice",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "",
+   "group": "video",
+   "title": "Full screen in this window",
+   "detail": "The video stays here and this window goes full screen on the desktop you are on",
+   "more": "Off, the video moves to its own full-screen desktop, as in Safari. Esc or the player's exit button leaves; if this window was not already full screen, it returns to the size it had.",
+   "keys": [],
+   "parent": "",
+   "within": "fullscreen.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "fullscreen.keepsWindow",
+   "group": "video",
+   "title": "Keep browsing on a separate desktop",
+   "detail": "The video's own full-screen desktop; this window stays here with your tabs",
+   "more": "Only when Full screen in this window is off. Esc over the video brings it back into its tab.",
+   "keys": [
+    "fullscreen.keepsWindow"
+   ],
+   "parent": "",
+   "within": "fullscreen.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "fullscreen.escapeTwice",
+   "group": "video",
+   "title": "Press Esc twice to leave full screen",
+   "detail": "The first press shows a reminder, as in Arc",
+   "more": "",
+   "keys": [
+    "fullscreen.escapeTwice"
+   ],
+   "parent": "",
+   "within": "fullscreen.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "translate.target",
+   "group": "pages",
+   "title": "Translation language",
+   "detail": "Pages are translated on this PC",
+   "more": "Choose which languages to translate as pages open. Turning this off keeps your choices. The first translation may need a language download.",
+   "keys": [
+    "translate.target"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "translate.automatic",
+   "group": "pages",
+   "title": "Automatically translate pages",
+   "detail": "Choose which languages to translate on this PC as pages open",
+   "more": "",
+   "keys": [
+    "translate.automatic",
+    "translate.always"
+   ],
+   "parent": "",
+   "within": "translate.target",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pageZoom",
+   "group": "pages",
+   "title": "Page zoom",
+   "detail": "Where every site starts. Ctrl+Plus and Ctrl+Minus are kept for each site",
+   "more": "",
+   "keys": [
+    "pageZoom"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pages.capture",
+   "group": "pages",
+   "title": "Capture pages",
+   "detail": "Capture… in the View menu copies an area, a part or the whole page",
+   "more": "Drag across an area, click an element, or choose Whole Page; Esc cancels. The picture is copied and saved as a PNG in your downloads folder (unless Copy captures only is on), and goes nowhere else.",
+   "keys": [
+    "pages.capture"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "pages.extras",
+   "group": "pages",
+   "title": "Capture, Hide Elements, page scripts and Find",
+   "detail": "Copy captures only, move or resize hidden things, run your own scripts, center matches",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "pages.capture.copyOnly",
+   "group": "pages",
+   "title": "Copy captures only",
+   "detail": "The picture is copied, and no file is saved in Downloads",
+   "more": "",
+   "keys": [
+    "pages.capture.copyOnly"
+   ],
+   "parent": "",
+   "within": "pages.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "hiding.shapes",
+   "group": "pages",
+   "title": "Move and resize with Hide Elements",
+   "detail": "Drag what is outlined to move it, its right or bottom edge to resize it",
+   "more": "Kept for the site like a hidden thing, listed in Hidden on This Site and put back the same way; Ctrl+Z takes the last change back. A click still hides.",
+   "keys": [
+    "hiding.shapes"
+   ],
+   "parent": "",
+   "within": "pages.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sites.scripts",
+   "group": "pages",
+   "title": "Run your own page scripts",
+   "detail": "JavaScript files in your Scripts folder that declare where to run",
+   "more": "Off by default. Put .js files with a @match header in Application Support/Search/Scripts. Scripts never run in private tabs or on Drift's own pages.",
+   "keys": [
+    "sites.scripts"
+   ],
+   "parent": "",
+   "within": "pages.extras",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "find.center",
+   "group": "pages",
+   "title": "Center matches when finding",
+   "detail": "Ctrl+F scrolls off-screen matches to the middle and marks the current one in a yellow bubble",
+   "more": "",
+   "keys": [
+    "find.center"
+   ],
+   "parent": "",
+   "within": "pages.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sites.styles",
+   "group": "pages",
+   "title": "Your own style for a site",
+   "detail": "Change how a site looks with rules of your own: View › Edit Site Style…",
+   "more": "Applied as you type, to every page of that site, as Arc's Boosts. CSS only: Search never runs script you write in a page. Off, every style is kept but none is worn.",
+   "keys": [
+    "sites.styles"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "pages.120",
+   "group": "pages",
+   "title": "Pages at 120 Hz",
+   "detail": "Smoother scrolling on screens that can. On power spares the battery",
+   "more": "Animations and scrolling in pages at up to 120 frames a second, instead of 60 as in Safari.",
+   "keys": [
+    "pages.120.mode",
+    "pages.120"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "arc.setup",
+   "group": "arc",
+   "title": "Set Up Like Arc",
+   "detail": "Tabs on the left, spaces, pinned rows, and Arc's habits, like closing tabs after 12 hours",
+   "more": "Also turns on New tab in a floating field, Float the video on its own, Swipe back closes a tab a link opened, and Peek at a link with a Shift-click. Only what is off changes. Undo puts back what you had.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "arc.import",
+   "group": "arc",
+   "title": "Bring Arc's spaces and pins over",
+   "detail": "Your spaces, pinned tabs and folders, read from Arc on this PC",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces",
+   "group": "spaces",
+   "title": "Spaces",
+   "detail": "Separate sets of tabs, switched with Ctrl+1–Ctrl+9 or a swipe",
+   "more": "Each space can be signed in where the others are or start afresh, changed later from its menu. Mission Control's own Control-1 to Control-9, if you turned them on, take those keys first.",
+   "keys": [
+    "spaces"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.extras",
+   "group": "spaces",
+   "title": "More for spaces",
+   "detail": "Ctrl+1–Ctrl+9, a button per space, asking where links go, and the same tab across spaces",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "spaces.commandNumbers",
+   "group": "spaces",
+   "title": "Ctrl+1–Ctrl+9 switch spaces",
+   "detail": "Tabs move to Ctrl+1–Ctrl+9, as in Arc",
+   "more": "The two sets of keys swap places. A space's key you changed in Keyboard & Mouse › Shortcuts stays as you set it. Mission Control's own Control-1 to Control-9, if you turned them on, take those keys first.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.buttons",
+   "group": "spaces",
+   "title": "One button per space",
+   "detail": "Every space beside the bookmarks, one click away",
+   "more": "In place of the space's single icon and its menu. A click on the space you are in opens that menu, and the + after the last makes a new space (switchable below). At the foot of the column the buttons are centred.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.dots",
+   "group": "spaces",
+   "title": "Other spaces as dots",
+   "detail": "The space you're in keeps its icon",
+   "more": "The others are small dots in their colour (grey for a space without one), in the same order. Point at one for its name; a click goes to that space.",
+   "keys": [],
+   "parent": "spaces.buttons",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.plus",
+   "group": "spaces",
+   "title": "A + after the last space",
+   "detail": "Makes a new space, as New Space… in the space's menu does",
+   "more": "Off, the row holds only the spaces' buttons; New Space… stays in the space's menu.",
+   "keys": [],
+   "parent": "spaces.buttons",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.buttons.everyProfile",
+   "group": "spaces",
+   "title": "Spaces of every profile",
+   "detail": "With profiles in one window, every profile's spaces in the row",
+   "more": "As in Arc: the spaces before and after the one you're in stay in sight, profile by profile, in the order of the space's menu and Ctrl+1–Ctrl+9. A click on another profile's space goes there, with that profile's sign-ins. With more than fit, the row shows those around the space you're in; with Other spaces as dots, more of them fit. Spaces are moved along the row only with this off.",
+   "keys": [],
+   "parent": "spaces.buttons",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.heading",
+   "group": "spaces",
+   "title": "Space name above the tabs",
+   "detail": "The space's icon and name, as Arc shows it",
+   "more": "A quiet line under the pinned squares, in the space's colour for its icon, so you see which space you are in without looking at the foot of the column. Not shown in the column of icons.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.wrap",
+   "group": "spaces",
+   "title": "Wrap spaces at the ends",
+   "detail": "Past the last space comes the first, and before the first the last",
+   "more": "A swipe, the mouse wheel over the tabs, Next Space and Previous Space, and the mouse's back and forward buttons go round rather than stopping for the New Space card. New Space… in the menu still makes one. With only one space, past it still opens that card. Off unless turned on.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.spread",
+   "group": "spaces",
+   "title": "Every space side by side",
+   "detail": "A button at the foot that lays every space's tabs out at once",
+   "more": "Click it again, or a tab in any space, to put them away. A click on a space's name goes to that space.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.spreadPages",
+   "group": "spaces",
+   "title": "Drift's own pages beside the spaces",
+   "detail": "Bookmarks, Downloads, Settings, History and Archive in the panels' place",
+   "more": "Ctrl+, Ctrl+Shift+J, History, Archived Tabs and the bookmarks list come up there too while the spaces are out, rather than in a tab behind them. Spaces brings the panels back.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "profiles",
+   "group": "spaces",
+   "title": "Profiles",
+   "detail": "Spaces with their own sign-ins, history and bookmarks",
+   "more": "In windows of their own, unless Profiles in one window is on. Passwords and settings are shared. Separating extensions takes effect after you restart Drift. Existing extensions stay in the first profile. The arrows beside each profile change their order, which the numbered shortcuts follow.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "action"
+  },
+  {
+   "id": "profiles.extensions",
+   "group": "spaces",
+   "title": "Separate extensions by profile",
+   "detail": "Each profile has its own extensions and their data after you restart Drift",
+   "more": "Your current extensions stay in your first profile. Add the ones you want in each other profile in Settings › Extensions. Turn this off and restart to share the first profile’s extensions again. The other profiles keep their data.",
+   "keys": [
+    "profiles.extensions"
+   ],
+   "parent": "profiles",
+   "within": "profiles",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "profiles.oneWindow",
+   "group": "spaces",
+   "title": "Profiles in one window",
+   "detail": "Every profile's spaces in one window, switched in place",
+   "more": "Choosing a space of another profile brings that profile's window into this one's place, so each keeps its own sign-ins. Closing it closes them all.",
+   "keys": [
+    "profiles.oneWindow"
+   ],
+   "parent": "profiles",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "spaces.links",
+   "group": "spaces",
+   "title": "Send links to a space",
+   "detail": "Links to sites you choose open in their space, with its sign-ins",
+   "more": "Links from other apps, and links a page in another space opens in a new tab. A site includes its subdomains. Typed addresses, links followed in their own tab and private tabs stay where they are. Right-click a tab to send its site to the space it is in. Everything else sends links from other apps that no site matches to one space.",
+   "keys": [],
+   "parent": "spaces",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "links.ask",
+   "group": "spaces",
+   "title": "Ask which space for links from other apps",
+   "detail": "Choose the space a link from another app opens in, before it loads",
+   "more": "A small panel lists every space: a number key opens the link in that space, and Return in the marked one. With Send links to a space on, Always saves a rule for its site.",
+   "keys": [
+    "links.ask",
+    "links.ask.last"
+   ],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.sameTab",
+   "group": "spaces",
+   "title": "Use the same tab across spaces",
+   "detail": "A pin kept in every space keeps its page in spaces that share sign-ins",
+   "more": "Open a shared pin in another space in the same window and pick up where you left off without reloading the page.",
+   "keys": [
+    "pins.sameTab"
+   ],
+   "parent": "",
+   "within": "spaces.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.keep",
+   "group": "pins",
+   "title": "Pins keep their site",
+   "detail": "Links elsewhere open over the pin, and Ctrl+W takes it back home",
+   "more": "As in Arc and Safari: a link from a pin to another site opens in a peek over it, and a pin closed with Ctrl+W, or left open when Drift quits, comes back at the page it was pinned at. With Links from pinned tabs open in a new tab on, those links open as tabs instead of peeks.",
+   "keys": [
+    "pins.home",
+    "pins.peek"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "pins.list",
+   "group": "pins",
+   "title": "Pinned rows",
+   "detail": "Pins as rows under the squares, and Clear over the rest",
+   "more": "As in Arc: squares for the sites you live in, rows for pages you keep, and a line over the rest with Clear. Right-click a tab to pin it as a row. A row taken away from its page goes back with a click on its icon.",
+   "keys": [
+    "pins.list"
+   ],
+   "parent": "tabs.layout",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.listedTiles",
+   "group": "pins",
+   "title": "Listed pins as tiles",
+   "detail": "The space's own pins as a bare tile grid, as Zen's Essentials",
+   "more": "Under the squares every space keeps. Off unless turned on: with Pinned rows they stay tall rows. Pin folders and pins inside them stay as rows. Tiles are clear at rest and grey under the pointer or when live.",
+   "keys": [],
+   "parent": "pins.list",
+   "within": "pins.list",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.preview",
+   "group": "pins",
+   "title": "Preview pins on hover",
+   "detail": "Rest the pointer on a pin for a picture of its page and its unread count",
+   "more": "After a moment, a small card beside the pin shows its page as it is, or as it was left if it's asleep, with its title and, for Gmail and other webmail, how many messages are unread. Nothing is loaded or woken to show it, and a private tab's page is never pictured.",
+   "keys": [
+    "pins.preview"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "pins.folders",
+   "group": "pins",
+   "title": "Folders in pinned rows",
+   "detail": "Pinned rows in folders, folders in folders, as in Arc",
+   "more": "Right-click a pinned row and choose New Folder, or drag a row onto a folder. Right-click the folder › Colour… to give it a colour, or None to clear it. A folder folds with a click and holds up to five levels. Bringing Arc over keeps its folders as folders here. New Live Folder… fills one from a site's RSS or Atom feed, kept fresh every half hour.",
+   "keys": [
+    "pins.folders"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "pins.clicks",
+   "group": "pins",
+   "title": "Clicks on pins",
+   "detail": "Ctrl-click opens a tab, and links from a pin open beside it",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "pins.folderPeek",
+   "group": "pins",
+   "title": "Peek into folded folders and groups",
+   "detail": "Rest the pointer on a folded folder or tab group for a list of its pages",
+   "more": "After half a second, a small list beside the column shows the pages in the folder itself, not in the folders inside it, the one opened last at the top and any not opened yet after them, in the folder's order. A click opens one and the folder stays folded. Live folders are left out. A folded tab group's heading does the same, listing the group's tabs, below the heading when the tabs are along the top.",
+   "keys": [
+    "pins.folderPeek"
+   ],
+   "parent": "pins.list",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.preview",
+   "group": "pins",
+   "title": "Preview every tab on hover",
+   "detail": "The card pins show, for any tab in the column too",
+   "more": "Rest the pointer on a tab's row, its tile in the column of icons or a page in a peek list, and after a moment a small card shows its page as it is, or as it was left if it's asleep, with its title and unread count. Never for the tab in front. Pins show it without this switch.",
+   "keys": [
+    "tabs.preview"
+   ],
+   "parent": "",
+   "within": "pins.folderPeek",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.folderKeepsOpen",
+   "group": "pins",
+   "title": "Open pins stay under a folded folder",
+   "detail": "Its pages you have open stay listed under its heading, as in Arc, until Ctrl+W",
+   "more": "A folded pin folder keeps listing, under its heading, its own pins that are open, and those Search put to sleep after a while or that you put to sleep. One closed with Ctrl+W, or not opened since Search started, goes back in, still in the folder. Those in a folder inside it stay listed too, and live folders are left as they are. Off, only the page you are on shows under a folded folder.",
+   "keys": [
+    "pins.folderKeepsOpen"
+   ],
+   "parent": "",
+   "within": "pins.folderPeek",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.slash",
+   "group": "pins",
+   "title": "A slash on a pinned row away from its page",
+   "detail": "Between its icon and its title, while the pin is somewhere else",
+   "more": "As in Arc: follow a link in a pinned row, or type another address into it, and the row reads icon, /, then the page you are on, so a pin that has moved is told from one at home. Gone once the pin is back at its page, or once where it is becomes its page. Pinned rows only; the squares are unchanged.",
+   "keys": [
+    "pins.slash"
+   ],
+   "parent": "",
+   "within": "pins.clicks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.commandNewTab",
+   "group": "pins",
+   "title": "Ctrl-click on a pin opens a new tab",
+   "detail": "Opens a tab at the pin's site, or moves a wandered page to loose tabs",
+   "more": "As in Arc: Ctrl-clicking a pin opens a new tab at its address; on a pin that has wandered from its page, the wandered page is kept in loose tabs and the pin gets a fresh tab at home. Off, Ctrl-click adds the pin to your tab selection.",
+   "keys": [
+    "pins.commandNewTab"
+   ],
+   "parent": "",
+   "within": "pins.clicks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.linksNewTab",
+   "group": "pins",
+   "title": "Links from pinned tabs open in a new tab",
+   "detail": "A link clicked in a pin opens beside the loose tabs, and the pin stays on its page",
+   "more": "For pins in folders and loose pins alike, and links to the pin's own site as well as to others. A redirect, a form, a jump within the page and the site's own sign-in pages still go in the pin. Off, a link within the site goes in the pin, as in Arc. While on, it takes the place of Pins keep their site's peek.",
+   "keys": [
+    "pins.linksNewTab"
+   ],
+   "parent": "",
+   "within": "pins.clicks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pins.crossDeletes",
+   "group": "pins",
+   "title": "A pinned row's cross deletes the pin",
+   "detail": "Under the pointer, a cross in place of the minus that puts the pin down",
+   "more": "As a loose tab's cross closes it: the pin and its page go in one click, as Delete in its menu does, and Ctrl+Shift+T brings the page back as a tab. A pin already put down wears the cross too. Off, the minus puts the pin down and keeps it, as in Arc. Pinned rows only; the squares are unchanged.",
+   "keys": [
+    "pins.crossDeletes"
+   ],
+   "parent": "",
+   "within": "pins.clicks",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "newtab.floating",
+   "group": "opening",
+   "title": "New tab in a floating field",
+   "detail": "Ctrl+T raises the address field over the page, as in Arc",
+   "more": "Enter opens what you typed in a new tab; Escape, Ctrl+W or a click outside puts it away.",
+   "keys": [
+    "newtab.floating"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "field.extras",
+   "group": "opening",
+   "title": "The Ctrl+T field",
+   "detail": "In the middle of the window, and finding your open tabs",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "field.window",
+   "group": "opening",
+   "title": "The field in the middle of the window",
+   "detail": "Centre the floating field and an empty tab's field on the window",
+   "more": "Over a page, Ctrl+T's and Ctrl+L's field sits higher up, as in Arc and Zen, and the column is dimmed with the page. An empty tab's field keeps its height, and each empty pane in Split View keeps its own field. Off, the field is centred on the page beside the column.",
+   "keys": [
+    "field.window"
+   ],
+   "parent": "",
+   "within": "field.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "newtab.high",
+   "group": "opening",
+   "title": "A new tab's field higher up",
+   "detail": "On an empty tab, the field near the top of the window, not a little above the middle",
+   "more": "",
+   "keys": [
+    "newtab.high"
+   ],
+   "parent": "",
+   "within": "field.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "newtab.recent",
+   "group": "opening",
+   "title": "Recent places in the new tab",
+   "detail": "Before you type, Ctrl+T's field lists the last three places you went",
+   "more": "Open Blank Tab is selected first. Press ↓ for a recent place from History on this PC. Pages already open are left out, and private tabs offer no recent places.",
+   "keys": [
+    "newtab.recent"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "field.bookmarksAfter",
+   "group": "opening",
+   "title": "Bookmarks after places you've been",
+   "detail": "In the address field's list, History comes first and your bookmarks follow",
+   "more": "Typing in Ctrl+T's or Ctrl+L's field lists your bookmarks first, then where you have been. With this on, the place you most likely mean from History comes first, and a bookmark that matches comes right after it. A page that is both still shows once, as the bookmark.",
+   "keys": [
+    "field.bookmarksAfter"
+   ],
+   "parent": "",
+   "within": "field.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "newtab.arc",
+   "group": "opening",
+   "title": "Ctrl+T finds your open tabs",
+   "detail": "As you type, an open tab or a pin that matches is picked, and Return goes to it",
+   "more": "As you type, an open tab that matches is picked, else a pin, else the place from history the field completes to, so Return switches to a page you have instead of opening it again. ↑ lets go of the tab, and Return opens what you typed.",
+   "keys": [
+    "newtab.arc"
+   ],
+   "parent": "",
+   "within": "field.extras",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "commandbar",
+   "group": "opening",
+   "title": "Address bar commands",
+   "detail": "\"settings\" or \"new tab\" alone in the address field goes there",
+   "more": "Part of a name, like \"down\" or \"dwn\", shows the command lower in the list, with every menu command and Settings page whose name has the words typed, as Arc's Command Bar.",
+   "keys": [
+    "commandbar"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "news.note",
+   "group": "opening",
+   "title": "Show a note after updates",
+   "detail": "A short card the first time a new version opens",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "start.fresh",
+   "group": "opening",
+   "title": "When Drift opens",
+   "detail": "On a New Tab page, pins still come back; last time's other tabs don't",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "signins.manage",
+   "group": "spaces",
+   "title": "Shared sign-ins",
+   "detail": "Choose which sites' sign-ins follow every space",
+   "more": "A list of the sites with cookies, and a switch for each: on, its sign-in is kept in step with every space; off, it stays in the space it was signed in. Signing out in one space signs out of that site in all of them. Only cookies follow: storage such as localStorage stays in each space, so a site that keeps its sign-in there won't be shared. Private tabs never share.",
+   "keys": [],
+   "parent": "",
+   "within": "spaces",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "passwords.open",
+   "group": "passwords",
+   "title": "Your passwords",
+   "detail": "Kept safe on your PC, shown with Touch ID",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "passwords.save",
+   "group": "passwords",
+   "title": "Offer to save passwords",
+   "detail": "Asked once per site, never again for a site you refuse",
+   "more": "",
+   "keys": [
+    "passwords.save"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "passwords.fill",
+   "group": "passwords",
+   "title": "Fill in sign-ins",
+   "detail": "Click a sign-in box and your accounts for the site hang from it",
+   "more": "",
+   "keys": [
+    "passwords.fill"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "passkeys",
+   "group": "passwords",
+   "title": "Offer passkeys",
+   "detail": "Sign in with Touch ID, on sites that offer passkeys",
+   "more": "",
+   "keys": [
+    "passkeys"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "contacts.fill",
+   "group": "forms",
+   "title": "Fill in your contact details",
+   "detail": "Your details from Contacts, offered under name, email, phone and address boxes",
+   "more": "A click fills the rest of the form's empty boxes too. Only your own card is read, and macOS asks first.",
+   "keys": [
+    "contacts.fill"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "cards.fill",
+   "group": "forms",
+   "title": "Cards and addresses saved in Drift",
+   "detail": "Under a checkout's card and address boxes, after Touch ID",
+   "more": "Cards stay in this PC's keychain, never synced, and their security code is never kept. Each fill asks for Touch ID or your PC's password (a yes lasts a minute for that site). Only the card's own boxes get it, on the page or a known payment service's frame such as Stripe's. Never in private tabs. After a payment, Search offers to save the card you typed.",
+   "keys": [
+    "cards.fill"
+   ],
+   "parent": "",
+   "within": "contacts.fill",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "shield",
+   "group": "blocking",
+   "title": "Block ads and trackers",
+   "detail": "Stops ads, and companies that only track you",
+   "more": "",
+   "keys": [
+    "shield",
+    "shield.custom"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sites.keep",
+   "group": "blocking",
+   "title": "Stop trackers following you between sites",
+   "detail": "Limits what trackers inside other sites can see of you",
+   "more": "",
+   "keys": [
+    "sites.keep"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "privacy.clickIDs",
+   "group": "blocking",
+   "title": "Remove click trackers from links",
+   "detail": "Takes tracking codes (gclid, fbclid) out of links",
+   "more": "The IDs an ad network adds to a link so the site can tell whose click it was. Campaign tags (utm_) stay. While ad blocking is on, the ad blocker may do this by itself, whatever is chosen here.",
+   "keys": [
+    "privacy.clickIDs"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "privacy.gpc",
+   "group": "blocking",
+   "title": "Tell sites not to sell or share your data",
+   "detail": "Sends a signal asking sites not to sell your data",
+   "more": "Sends Sec-GPC: 1, which some laws make a site honour.",
+   "keys": [
+    "privacy.gpc"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "privacy.httpsFirst",
+   "group": "blocking",
+   "title": "Try HTTPS first",
+   "detail": "Loads the secure version of a page when the site has one",
+   "more": "Where a site hasn't HTTPS, the page loads as asked. Local addresses are left as they are. While ad blocking is on, the ad blocker may do this by itself, whatever is chosen here.",
+   "keys": [
+    "privacy.httpsFirst",
+    "network.captivePortal"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "notifications.ask",
+   "group": "permissions",
+   "title": "Let sites ask to send notifications",
+   "detail": "Only a site you allow reaches your PC's notifications",
+   "more": "",
+   "keys": [
+    "notifications.ask"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "sites.midi",
+   "group": "permissions",
+   "title": "Let sites ask to read a MIDI keyboard",
+   "detail": "Off unless turned on. Never in private tabs",
+   "more": "On, a secure site can ask, after a click or a key press on it, to read the notes and controls of your MIDI instruments (no sending, no SysEx). A sheet names the site, and a yes lasts until the page is reloaded, left, put to sleep or closed. Off, pages don't see Web MIDI at all.",
+   "keys": [
+    "sites.midi"
+   ],
+   "parent": "",
+   "within": "notifications.ask",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "privacy.forget",
+   "group": "permissions",
+   "title": "Camera, microphone, location and notifications",
+   "detail": "What each site was allowed or refused",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "clear.history",
+   "group": "clear",
+   "title": "History",
+   "detail": "Every address you have been to",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "clear.cookies",
+   "group": "clear",
+   "title": "Cookies and sign-ins",
+   "detail": "Signs you out of every site",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "clear.cache",
+   "group": "clear",
+   "title": "Cache",
+   "detail": "Only the saved copies of pages' pictures and files",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "keys.singleNavigation",
+   "group": "shortcuts",
+   "title": "Single-key navigation",
+   "detail": "J and K step through the tabs, D closes one, Space or / opens the field, when a page doesn't use the key",
+   "more": "Text fields, forms, and a page's own shortcuts keep their keys.",
+   "keys": [
+    "keys.singleNavigation"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "links.peek",
+   "group": "mouse",
+   "title": "Peek at a link",
+   "detail": "Its page opens in a panel over the one you're reading",
+   "more": "Escape puts it away; the other button keeps it as a tab.",
+   "keys": [
+    "links.peek",
+    "links.peekClick"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "peek.split",
+   "group": "mouse",
+   "title": "Peek and Split View",
+   "detail": "Peek stays with its tab, Alt-click splits, split controls, a tab dropped on a tab",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "links.peek.stays",
+   "group": "mouse",
+   "title": "Peek stays with its tab",
+   "detail": "Another tab hides it, with its video and sound paused, and coming back shows it",
+   "more": "",
+   "keys": [
+    "links.peek.stays"
+   ],
+   "parent": "",
+   "within": "peek.split",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "links.peek.mission",
+   "group": "mouse",
+   "title": "Mission Control for peeks",
+   "detail": "A button beside a peek lays every peek in the window out as cards",
+   "more": "",
+   "keys": [
+    "links.peek.mission"
+   ],
+   "parent": "",
+   "within": "peek.split",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "links.optionSplit",
+   "group": "mouse",
+   "title": "Alt-click a link opens it in Split View",
+   "detail": "Its page beside the one you're reading, as Open Link in Split View",
+   "more": "Off, Alt-click follows the link as a click does. In Safari it downloads the link instead.",
+   "keys": [
+    "links.optionSplit"
+   ],
+   "parent": "",
+   "within": "peek.split",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "split.controls",
+   "group": "mouse",
+   "title": "Controls over a page in Split View",
+   "detail": "Under the pointer: move it left or right, take it out of the split, or close it",
+   "more": "The same as the divider's right-click menu and the Tabs menu, closer to hand.",
+   "keys": [
+    "split.controls"
+   ],
+   "parent": "",
+   "within": "peek.split",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.dropOnto",
+   "group": "mouse",
+   "title": "Drop a tab onto another to split them",
+   "detail": "Held over the middle of a tab in the column, letting go puts the two in Split View",
+   "more": "The half the pointer is on is the half the carried tab takes. Off, a tab carried down the column only moves to a new place.",
+   "keys": [
+    "tabs.dropOnto"
+   ],
+   "parent": "",
+   "within": "peek.split",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tabs.splitRow",
+   "group": "mouse",
+   "title": "Splits side by side in the column",
+   "detail": "A split is one line, its pages each half of it, rather than a line for each",
+   "more": "",
+   "keys": [
+    "tabs.splitRow"
+   ],
+   "parent": "tabs.dropOnto",
+   "within": "peek.split",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "mouse.habits",
+   "group": "mouse",
+   "title": "Mouse and key habits",
+   "detail": "Backspace goes back, middle-button scrolling, a smooth wheel, page bounce, menu extras",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "keys.backspaceBack",
+   "group": "mouse",
+   "title": "Backspace goes back",
+   "detail": "Backspace goes back a page and Shift+Backspace forward, as older browsers did",
+   "more": "Only when you aren't typing, and with no other key held.",
+   "keys": [
+    "keys.backspaceBack"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "keys.escapeStops",
+   "group": "mouse",
+   "title": "Escape stops a page that is loading",
+   "detail": "As the ✕ in place of reload does",
+   "more": "Only once nothing else is up for Escape to put away: the address field, a menu or Settings go first. A page that has finished loading keeps Escape for itself.",
+   "keys": [
+    "keys.escapeStops"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "swipe.taps",
+   "group": "mouse",
+   "title": "Trackpad taps on back and forward swipes",
+   "detail": "A tap when a swipe is far enough to go, a lighter one when it steps back",
+   "more": "Off, swiping back and forward works the same, without a tap from the trackpad.",
+   "keys": [
+    "swipe.taps"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "autoscroll",
+   "group": "mouse",
+   "title": "Scroll with the middle button",
+   "detail": "Click the wheel, then move the mouse to scroll, as on Windows",
+   "more": "",
+   "keys": [
+    "autoscroll"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "wheel.smooth",
+   "group": "mouse",
+   "title": "Smooth scrolling with a mouse wheel",
+   "detail": "Each notch of the wheel drifts over a few frames, as in Chrome, instead of jumping",
+   "more": "A trackpad, and a mouse that scrolls smoothly on its own, are left as they are. With Ctrl+, Ctrl+ or Alt+ held a notch goes to the page as it comes, for zooming.",
+   "keys": [
+    "wheel.smooth"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "pages.bounce",
+   "group": "mouse",
+   "title": "Bounce at the top and bottom",
+   "detail": "Pages stretch past their ends and spring back, as in Safari",
+   "more": "",
+   "keys": [
+    "pages.bounce"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "wheel.zoom",
+   "group": "mouse",
+   "title": "Zoom with Ctrl and the mouse wheel",
+   "detail": "Each notch with Ctrl held zooms the page in or out, as Ctrl+Plus and Ctrl+Minus do",
+   "more": "A trackpad pinches to zoom and is left as it is. Off, Ctrl+ and the wheel go to the page, which maps and design tools use themselves.",
+   "keys": [
+    "wheel.zoom"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.fromMenu",
+   "group": "mouse",
+   "title": "In the right-click menu",
+   "detail": "Bookmark, go to a selected address or open a link, tab or bookmark in another browser",
+   "more": "Bookmark adds the page you right-clicked (Ctrl+Shift+B) or lets you edit its bookmark. Go to opens an address in selected text in a new tab. Open in another browser sends just the web address to the browser you pick. Private tabs never offer it.",
+   "keys": [
+    "bookmarks.fromMenu",
+    "menu.goToSelection",
+    "menu.otherBrowsers"
+   ],
+   "parent": "",
+   "within": "mouse.habits",
+   "adv": true,
+   "find": false,
+   "kind": "wide"
+  },
+  {
+   "id": "swipe.history",
+   "group": "mouse",
+   "title": "Hold a swipe to pick from history",
+   "detail": "Keep your fingers down after a swipe back to pick a page",
+   "more": "Swipe back or forward and keep your fingers down: the pages that way appear, and moving up or down picks one.",
+   "keys": [
+    "swipe.history"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "launcher.on",
+   "group": "anywhere",
+   "title": "Open the address field from any app",
+   "detail": "A key of your own raises it over the app you're in, as Spotlight does",
+   "more": "Return opens what you typed in a new tab of Drift's window in front, or goes to the tab that already has it, and brings Search forward. Escape, a click outside or the key again puts it away and leaves you where you were. With a window of Drift's in front, the key is left to the page: Ctrl+L is the field there.",
+   "keys": [
+    "launcher.on",
+    "launcher.key"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "launcher.key",
+   "group": "anywhere",
+   "title": "Key",
+   "detail": "Press it in any app to bring the address field up",
+   "more": "",
+   "keys": [
+    "launcher.key"
+   ],
+   "parent": "launcher.on",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "launcher.inSearch",
+   "group": "anywhere",
+   "title": "Also with Search in front",
+   "detail": "Your key brings the same field up over Drift's window too",
+   "more": "One key for the address field everywhere. Off, with a window of Drift's in front the key is the page's, and Ctrl+L is the field there.",
+   "keys": [
+    "launcher.inSearch"
+   ],
+   "parent": "",
+   "within": "launcher.on",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "launcher.little",
+   "group": "anywhere",
+   "title": "Open in a small window",
+   "detail": "Return opens the page in a small window over the app you're in, not in Drift's window",
+   "more": "As links from other apps can (Settings › Browsing › Links): a small window with the page and Open in Drift, to read and close or to keep, off to the right of the screen. A page already open in a tab, picked from the list, still goes to its tab. With this on, the key brings the field up in Search too.",
+   "keys": [
+    "launcher.little"
+   ],
+   "parent": "launcher.on",
+   "within": "launcher.on",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "updates.version",
+   "group": "updates",
+   "title": "Version",
+   "detail": "Drift's version, and the engine's",
+   "more": "Drift does not update itself, and neither does the ad blocker inside it. The engine is kept up to date by Windows.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "developer.local",
+   "group": "developer",
+   "title": "Developer Mode for local sites",
+   "detail": "Pages on your own computer (localhost, .test) show their full address and a tools bar",
+   "more": "The bar floats over the page's corner: the whole address, Web Inspector, Reload Ignoring Cache, and the cache turned off for the site's reloads. Any site can be put in Developer Mode or taken out of it from its site card or with ⇧Ctrl+Alt+I, and is remembered. An https site in Developer Mode can also be let reach servers on this PC, from its site card. Off, only the sites you turn on show it.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bench",
+   "group": "developer",
+   "title": "Let a script drive Drift",
+   "detail": "Lets a program on this PC control tabs of its own, for testing",
+   "more": "Its tabs open beside yours with a flask on them. See ./bench.",
+   "keys": [
+    "bench"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": true,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "agents",
+   "group": "developer",
+   "title": "Let coding agents use Drift",
+   "detail": "Claude Code, Codex or Hermes can ask to browse in tabs of its own, while you watch",
+   "more": "Each time one connects, the window asks you first, unless you ticked “Always allow” for it — offered only for Claude Code's own `claude`, signed by Anthropic; kept 30 days at most and 7 after its last use, never with your tabs, and asked again after you press Stop; forget it here. Nothing is drawn over the page: the tab it works in wears a small dot, and Stop is on the column's foot (or the tab strip) and in File › Stop Agent (Ctrl+Ctrl+Alt+.) until it goes. It works in tabs of its own; your tabs it can read only if you tick “Let it see my open tabs”, and never uses. It never sees passwords, card numbers, one-time codes, private tabs, cookies or Settings, and can't download or choose files. It connects through a file on this PC only, never the network: claude mcp add search -- /path/to/Search/search-mcp.",
+   "keys": [
+    "agents"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "autocorrect",
+   "group": "pages",
+   "title": "Correct spelling as you type",
+   "detail": "Now in Edit › Spelling and Grammar, as in Safari",
+   "more": "",
+   "keys": [
+    "autocorrect"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "inlinePredictions",
+   "group": "pages",
+   "title": "Show inline predictions",
+   "detail": "The rest of the word in grey as you type; in Edit › Spelling and Grammar",
+   "more": "",
+   "keys": [
+    "inlinePredictions"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "control"
+  },
+  {
+   "id": "note.split",
+   "group": "window",
+   "title": "Split View",
+   "detail": "Always there: Alt-click a tab, drag a tab onto a page, or press Ctrl+Alt+N",
+   "more": "",
+   "keys": [
+    "splitView"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.groups",
+   "group": "newtabs",
+   "title": "Tab groups",
+   "detail": "Always there: right-click a tab › Move to Group › New Group",
+   "more": "",
+   "keys": [
+    "tabs.groups"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.panel",
+   "group": "links",
+   "title": "Websites in the side panel",
+   "detail": "Always there: View › Side Panel, or right-click a tab; keep your own sites there too",
+   "more": "",
+   "keys": [
+    "panel.sites"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.translate",
+   "group": "pages",
+   "title": "Translate pages on this PC",
+   "detail": "Always there: right-click a page › Translate Page",
+   "more": "",
+   "keys": [
+    "translate.pages"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "extensions.sites",
+   "group": "extensions",
+   "title": "Where an extension runs",
+   "detail": "Each extension's Runs on: all sites, sites you name, or on click",
+   "more": "Fewer sites means less memory on the rest. Right-click an extension's button to run it on the site you're on.",
+   "keys": [
+    "extensions.sites"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "extensions.safariApps",
+   "group": "extensions",
+   "title": "From Safari apps",
+   "detail": "Off unless you turn it on, at the foot of Settings › Extensions",
+   "more": "Lists the Safari extensions that came inside apps in Applications, to add as unpacked extensions. Only their JavaScript runs: native messaging and content blockers don't work.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.awake",
+   "group": "memory",
+   "title": "Keep selected sites awake",
+   "detail": "Always there: Keep This Site Awake, on the site's card",
+   "more": "A site kept awake stays loaded: its tabs are not slept or closed by themselves, even when memory is low. While one holds its page, a ring in its icon's colours marks its row in the column, or its pinned square, when Ring kept-awake tabs in their icon's colours is on. Clearing the choice lets it sleep again; closing a tab by hand works either way.",
+   "keys": [
+    "tabs.keepAwake"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.sitesearch",
+   "group": "search",
+   "title": "Search a site from the address field",
+   "detail": "Always there: type red, then Tab, and search Reddit",
+   "more": "",
+   "keys": [
+    "search.sites"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.spaceGradient",
+   "group": "spaces",
+   "title": "A space's colour or gradient",
+   "detail": "Always there with Spaces: the space's menu › Colour…, one colour or a gradient",
+   "more": "",
+   "keys": [
+    "spaces.gradient"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.sharedpins",
+   "group": "pins",
+   "title": "Pins in every space",
+   "detail": "Always there with Spaces: right-click a pin › Keep in Every Space",
+   "more": "",
+   "keys": [
+    "pins.shared"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.pinback",
+   "group": "pins",
+   "title": "A pin's number again goes back",
+   "detail": "Press a pin's Ctrl+ number again to go back, unless Ctrl+1–9 always stay on the tab",
+   "more": "",
+   "keys": [
+    "pins.numberBack"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.switcher",
+   "group": "mouse",
+   "title": "Keys in the tab switcher",
+   "detail": "Always there: Ctrl+W, Ctrl+R, Ctrl+M and Ctrl+O while Ctrl+Tab is up",
+   "more": "",
+   "keys": [
+    "switcher.keys"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.links",
+   "group": "links",
+   "title": "Show where links go",
+   "detail": "Always there: a link's address at the bottom of the page",
+   "more": "",
+   "keys": [
+    "links.show"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  },
+  {
+   "id": "note.flick",
+   "group": "video",
+   "title": "Flick the floating video to a corner",
+   "detail": "Always there: two fingers send it to the corner they point at",
+   "more": "",
+   "keys": [
+    "float.flicks"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": true,
+   "kind": "note"
+  }
+ ]
+}
