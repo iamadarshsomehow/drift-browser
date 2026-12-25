@@ -14,7 +14,7 @@ Drift is adapted in part from Search, a browser for the Mac: <https://github.com
 | `ui/settings.css`, `ui/settings.js` | `Settings.swift`, `ShortcutsPage.swift`, `ThemesPage.swift`, `HomeTheme.swift`, `Sleep.swift` |
 | `src/address.rs` | `EngineSuggest.swift`, `Engine.swift`, `CleanLink.swift` |
 
-Other parts of Drift use these files or do the same jobs with code of their own.
+Other parts of Drift, `android/` included, use these files or do the same jobs with code of their own.
 
 ```
 MIT License
@@ -275,3 +275,7 @@ the following restrictions:
 
 3. This notice may not be removed or altered from any source distribution.
 ```
+
+## AndroidX, by the Android Open Source Project
+
+The Android app contains `androidx.webkit` and the AndroidX libraries it needs, and the Kotlin standard library by JetBrains, not changed, under the Apache License 2.0: <https://www.apache.org/licenses/LICENSE-2.0>. Sources: <https://android.googlesource.com/platform/frameworks/support>, <https://github.com/JetBrains/kotlin>.
