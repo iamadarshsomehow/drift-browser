@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Drift
+GenericName=Web Browser
+Comment=A small, quiet web browser
+Exec=drift %U
+Icon=app.drift.browser
+StartupWMClass=app.drift.browser
+Terminal=false
+Categories=Network;WebBrowser;GTK;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true

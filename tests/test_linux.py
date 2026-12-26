@@ -6,7 +6,7 @@
 Needs xvfb, xdotool and openbox. The socket the tests talk through exists only in builds with `test-door`.
 Set DRIFT_EXE to choose the program, and DRIFT_SHOTS to a folder to keep pictures.
 """
-import atexit, http.server, json, os, shutil, signal, socket, sqlite3, struct, subprocess, sys, tempfile, threading, time, zlib
+import atexit, http.server, json, os, shutil, signal, socket, ssl, struct, subprocess, sys, tempfile, threading, time, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXE = os.environ.get("DRIFT_EXE", ROOT + "/target/debug/drift")
@@ -290,7 +290,8 @@ def settings():
     d = Drift("settings")
     d.go(L + "/one"); d.key("ctrl+comma")
     ok("Settings opens", until(lambda: d.state["settings"]) and until(lambda: "Settings" in d.ui("$('settings').innerText") or d.ui("$('settings').innerText.length>50")))
-    d.shot("settings")
+    d.key("ctrl+f"); d.type("zoom"); ok("Ctrl+F there searches the settings", until(lambda: "Page zoom" in d.ui("$('settings').innerText")))
+    d.key("Escape"); d.tell("settings-open"); d.shot("settings")
     ids = d.ui("prefs.implemented")
     ok("lists only what works here", "look" in ids and not {"window.glass", "float.own"} & set(ids))
     d.tell("settings-open", page="about"); time.sleep(.3)
@@ -332,7 +333,27 @@ def memory():
     time.sleep(1); ok("so does a crashed interface", until(lambda: d.ui("document.querySelectorAll('.tab').length") == len(d.state["tabs"]), 10))
     d.quit()
 
-GROUPS = [browsing, tabs, popups, privacy, tools, settings, memory]
+def https():
+    """Needs a name that isn't a local one: 127.0.0.1 drift-test.example in /etc/hosts."""
+    try: there = socket.gethostbyname("drift-test.example") == "127.0.0.1"
+    except OSError: there = False
+    if not there: return print("SKIP  drift-test.example isn't in /etc/hosts")
+    d = Drift("https")
+    D = f"http://drift-test.example:{PORT}"
+    d.go(D + "/plain")
+    ok("a site without https opens as asked", until(lambda: d.tab["title"] == "Page /plain") and d.tab["url"] == D + "/plain", d.tab)
+    ok("and says it isn't secure", until(lambda: d.ui("document.querySelector('.tab .site').textContent") == "Not secure: drift-test.example"))
+    cert = DATA + "/cert.pem"
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", cert, "-out", DATA + "/c.pem", "-days", "2", "-subj", "/CN=drift-test.example"], capture_output=True, check=True)
+    open(cert, "a").write(open(DATA + "/c.pem").read())
+    tls = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site); tls.handle_error = lambda *_: None
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); context.load_cert_chain(cert)
+    tls.socket = context.wrap_socket(tls.socket, server_side=True); threading.Thread(target=tls.serve_forever, daemon=True).start()
+    d.start(f"https://drift-test.example:{tls.server_address[1]}/secret")
+    ok("a false certificate is refused", until(lambda: "couldn't prove" in (d.page("document.body.innerText") or "")) and not asked("/secret"), d.tab)
+    d.quit()
+
+GROUPS = [browsing, tabs, popups, privacy, tools, settings, memory, https]
 subprocess.Popen(["openbox"], stderr=subprocess.DEVNULL)
 time.sleep(.5)
 for group in GROUPS:

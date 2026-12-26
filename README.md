@@ -4,11 +4,12 @@
 
 # Drift
 
-**A small, quiet web browser for Windows and Android.**<br>
+**A small, quiet web browser for Windows, Linux and Android.**<br>
 Your tabs stay to the side. The page gets the rest.
 
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-00aeff)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a122c)
+![Linux with GTK 4.14](https://img.shields.io/badge/Linux-GTK%204.14%2B-0a122c)
 ![Android 10 or newer](https://img.shields.io/badge/Android-10%2B-0a122c)
 ![Made with Rust and Kotlin](https://img.shields.io/badge/made%20with-Rust%20%2B%20Kotlin-0a122c)
 
@@ -22,10 +23,10 @@ Your tabs stay to the side. The page gets the rest.
 ## What it does
 
 - **Keeps out of the way.** Tabs and pinned sites sit in a column you can resize, fold to icons or hide completely.
-- **Blocks ads and trackers.** On Windows with [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), on Android with a simpler built-in list.
+- **Blocks ads and trackers.** On Windows with [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), on Linux and Android with a simpler built-in list.
 - **Shows where you really are.** The address always belongs to the page on screen, and plain http says "Not secure".
 - **Stays light.** The Windows program is 1.3 MB, because it uses the web engine Windows already has.
-- **Helps you read and watch.** Reading mode, floating video, and a tool for hiding anything on a page.
+- **Helps you read and watch.** Reading mode, floating video (not on Linux), and a tool for hiding anything on a page.
 - **Is yours to set up.** Themes, tab behaviour, search engines, privacy, and every keyboard shortcut.
 
 | A page | Settings |
@@ -50,7 +51,7 @@ Everything is on the [latest release](../../releases/latest).
 - Drift does not update itself. Get new versions from this page.
 - Some sites, Google among them, may refuse sign-in inside smaller browsers like this one.
 - There are no bookmarks, saved passwords, private windows or sync yet.
-- Linux is planned for version 2.
+- The Linux version is new. It has been tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop. For now you build it yourself.
 
 ## Build it yourself
 
@@ -64,6 +65,21 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
 The script downloads the ad blocker, checks its fingerprint, and puts everything in `dist`. Drift keeps its data in `%LOCALAPPDATA%\Drift`.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+You need [Rust](https://rustup.rs), GTK 4.14 and WebKitGTK 6.0 (2.44 or newer). On Ubuntu 24.04 or Debian 13:
+
+```sh
+sudo apt install libwebkitgtk-6.0-dev build-essential pkg-config dpkg-dev
+scripts/build-linux.sh
+sudo apt install ./dist/Drift-1.0.0-linux-amd64.deb
+```
+
+On other systems, use the `.tar.gz` in `dist`: unpack it and run `bin/drift`. Drift keeps its data in `~/.local/share/drift`.
 
 </details>
 

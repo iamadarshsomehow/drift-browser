@@ -2001,6 +2001,10 @@ impl App {
             return true;
         }
         let Some(id) = self.keys.find(&combo) else { return self.keys.given_up(&combo) };
+        // Settings has a search of its own.
+        if id == "edit.find" && self.settings {
+            return false;
+        }
         // A held key counts once, except where going on is the point.
         if !repeat || ["tabs.next", "tabs.previous", "view.zoomIn", "view.zoomOut"].contains(&id) {
             later(move |a| a.run(id));
