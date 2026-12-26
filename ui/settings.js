@@ -369,7 +369,7 @@ const Settings = (() => {
     "clear.cache": () => ({ node: pill("Clear", () => post("action", { id: "clear.cache" })), update() {} }),
     "updates.version": () => {
       const node = el("span.quiet");
-      return { node, detail: () => `WebView2 ${state?.platform?.engine ?? ""}`, update: () => { node.textContent = state?.platform?.version ?? ""; } };
+      return { node, detail: () => `${state?.platform?.engineName ?? "WebView2"} ${state?.platform?.engine ?? ""}`, update: () => { node.textContent = state?.platform?.version ?? ""; } };
     }
   };
   function control(item, name) {
@@ -508,7 +508,7 @@ const Settings = (() => {
     return [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && key !== "+" && "Shift", key].filter(Boolean).join("+");
   }
   function refusal(event, combo) {
-    if (event.metaKey) return "Windows keeps that one";
+    if (event.metaKey) return `${state?.platform?.system ?? "Windows"} keeps that one`;
     if (!event.ctrlKey && !event.altKey && !/^F\d+$/.test(event.key)) return "Add Ctrl or Alt";
     if (event.ctrlKey && event.altKey && event.key.length === 1) return "Types a character";
     if (/^Ctrl\+[1-9]$/.test(combo)) return "Picks a tab";

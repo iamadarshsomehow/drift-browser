@@ -61,6 +61,13 @@ pub const COMMANDS: &[Command] = &[
     c("history.clear", "Clear history", "History", &["Ctrl+Shift+Delete"]),
 ];
 
+/// Commands the engine of this system can't carry out: WebKitGTK has no floating video.
+const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["view.float"] } else { &[] };
+
+fn commands() -> impl Iterator<Item = &'static Command> {
+    COMMANDS.iter().filter(|c| !ABSENT.contains(&c.id))
+}
+
 impl Combo {
     /// Zoom's plus is Shift+= on some keyboards and a key of its own on others, so Shift is dropped from it.
     pub fn new(ctrl: bool, alt: bool, shift: bool, key: &str) -> Self {
@@ -147,7 +154,7 @@ fn named(key: &str) -> Option<String> {
     )
 }
 
-/// A key's name from its Windows code. `letter` is what the layout types for it with nothing held.
+/// A key's name from its Windows code. The Linux host turns its own codes into these. `letter` is what the layout types for it with nothing held.
 pub fn key_name(vk: u32, letter: Option<char>) -> Option<String> {
     let name = match vk {
         0x08 => "Backspace",
@@ -184,7 +191,7 @@ pub struct Shortcuts {
 }
 
 fn command(id: &str) -> Option<&'static Command> {
-    COMMANDS.iter().find(|c| c.id == id)
+    commands().find(|c| c.id == id)
 }
 
 impl Shortcuts {
@@ -223,16 +230,15 @@ impl Shortcuts {
     }
 
     pub fn find(&self, combo: &Combo) -> Option<&'static str> {
-        COMMANDS
-            .iter()
+        commands()
             .find(|c| self.key(c).as_ref() == Some(combo))
-            .or_else(|| COMMANDS.iter().find(|c| !self.changed.contains_key(c.id) && c.keys.iter().skip(1).any(|k| Combo::parse(k).as_ref() == Some(combo))))
+            .or_else(|| commands().find(|c| !self.changed.contains_key(c.id) && c.keys.iter().skip(1).any(|k| Combo::parse(k).as_ref() == Some(combo))))
             .map(|c| c.id)
     }
 
     /// A key taken off its command. The engine must not act on it either.
     pub fn given_up(&self, combo: &Combo) -> bool {
-        COMMANDS.iter().any(|c| self.changed.contains_key(c.id) && c.keys.iter().any(|k| Combo::parse(k).as_ref() == Some(combo)))
+        commands().any(|c| self.changed.contains_key(c.id) && c.keys.iter().any(|k| Combo::parse(k).as_ref() == Some(combo)))
     }
 
     /// Gives a command a key, or its default back. Returns the command that had the key until now.
@@ -245,7 +251,7 @@ impl Shortcuts {
                     return Err("Hold Ctrl or Alt with it".into());
                 }
                 if combo.reserved() {
-                    return Err(format!("{combo} is kept for Windows and text fields"));
+                    return Err(format!("{combo} is kept for {} and text fields", if cfg!(windows) { "Windows" } else { "the system" }));
                 }
                 Some(combo)
             }
@@ -263,7 +269,7 @@ impl Shortcuts {
     }
 
     pub fn list(&self) -> Value {
-        COMMANDS.iter().map(|c| json!({"id": c.id, "title": c.title, "group": c.group, "keys": self.key(c).map(|k| k.to_string()), "default": c.keys.first()})).collect()
+        commands().map(|c| json!({"id": c.id, "title": c.title, "group": c.group, "keys": self.key(c).map(|k| k.to_string()), "default": c.keys.first()})).collect()
     }
 }
 

@@ -1,0 +1,14 @@
+{
+ "about": "Words that differ on Linux, laid over those of settings.json",
+ "items": [
+  {"id": "look", "detail": "Light, dark, or whatever the desktop is doing. Pages follow it too"},
+  {"id": "motion.instant", "more": "For Drift alone, whatever the desktop's own animation setting says."},
+  {"id": "downloads.ask", "detail": "A file dialog for every download"},
+  {"id": "tabs.sleep", "detail": "A resting tab is put away and uses no memory. It loads again, with its Back history, when you go to it", "more": "Pinned tabs, sound, answers to a form and anything typed in the page's fields stay awake. What is typed in a frame from another site can't be seen."},
+  {"id": "shield", "detail": "Refuses requests to a list of well-known ad and tracking companies", "more": "Simpler than on Windows: Drift can only refuse whole domains here. Ads a site serves itself, such as those inside videos, still show, and empty spaces may stay where an ad was."},
+  {"id": "privacy.clickIDs", "detail": "Takes tracking codes (gclid, fbclid) out of links you click, type or open from other apps", "more": "Campaign tags (utm_) stay. Codes a site adds on the way, by sending you on, stay too."},
+  {"id": "privacy.gpc", "detail": "Pages can read a signal asking not to sell your data", "more": "Global Privacy Control, as pages read it. The signal also goes with addresses you type, but WebKitGTK doesn't let Drift send it with every link."},
+  {"id": "privacy.httpsFirst", "detail": "For http addresses you type or open from another app", "more": "Where HTTPS fails or takes over 5 seconds, the page loads as asked and says Not secure. Local addresses are left as they are."},
+  {"id": "updates.version", "more": "Drift does not update itself. The engine is WebKitGTK, which your system updates."}
+ ]
+}

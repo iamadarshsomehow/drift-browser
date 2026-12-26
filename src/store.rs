@@ -391,6 +391,16 @@ mod tests {
         fs::write(file("zoom.json"), b"{oops").unwrap();
         assert!(Store::load(s.folder.clone(), Saver::default()).zoom.is_empty());
         assert_eq!(fs::read(file("zoom.json.unreadable")).unwrap(), b"{oops");
+        fs::remove_dir_all(&s.folder).unwrap();
+    }
+
+    /// Only Windows lets another program keep a file to itself.
+    #[cfg(windows)]
+    #[test]
+    fn files_held_by_others() {
+        let s = store("held");
+        let file = |name: &str| s.folder.join(name);
+        fs::write(file("session.txt"), b"tab\thttps://a.com/\tA\t\t5\nactive\thttps://b.com/\tB\t\t5\n").unwrap();
         // Held by someone else for a moment, then for good.
         use std::os::windows::fs::OpenOptionsExt;
         let hold = || fs::OpenOptions::new().read(true).share_mode(4).open(file("session.txt")).unwrap();
