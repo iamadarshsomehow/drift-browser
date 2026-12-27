@@ -4,6 +4,9 @@ use std::{env, fs, path::Path, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=assets");
+    if env::var("CARGO_CFG_WINDOWS").is_err() {
+        return;
+    }
     let out = env::var("OUT_DIR").expect("cargo sets OUT_DIR");
     let here = env::var("CARGO_MANIFEST_DIR").expect("cargo sets it").replace('\\', "/");
     let version = env::var("CARGO_PKG_VERSION").expect("cargo sets it");

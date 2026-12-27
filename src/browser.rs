@@ -54,17 +54,7 @@ const FRAME: Duration = Duration::from_millis(16);
 static SUGGESTED: Mutex<Vec<(String, Vec<String>)>> = Mutex::new(vec![]);
 
 fn page() -> String {
-    // Inside a script element, only a closing tag could end the settings early.
-    let settings = include_str!("../data/settings.json").replace("</", "<\\/");
-    [
-        ("/*UI_CSS*/", include_str!("../ui/ui.css")),
-        ("/*SETTINGS_CSS*/", include_str!("../ui/settings.css")),
-        ("/*SETTINGS_JSON*/", &settings),
-        ("/*UI_JS*/", include_str!("../ui/ui.js")),
-        ("/*SETTINGS_JS*/", include_str!("../ui/settings.js")),
-    ]
-    .iter()
-    .fold(include_str!("../ui/index.html").to_string(), |page, (mark, part)| page.replacen(mark, part, 1))
+    crate::page(include_str!("../data/settings.json"))
 }
 
 /// What the interface may ask for. Anything else is dropped.

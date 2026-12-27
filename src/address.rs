@@ -40,6 +40,7 @@ pub fn is_loopback(host: &str) -> bool {
 }
 
 /// Whether two hosts may belong to one site. Without a list of endings like co.uk it says yes too often, never too seldom.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn related(a: &str, b: &str) -> bool {
     let named = |h: &str| !is_ipv4(h) && !h.starts_with('[');
     let end = |h: &str| h.trim_end_matches('.').rsplitn(3, '.').take(2).map(String::from).collect::<Vec<_>>();
@@ -211,20 +212,23 @@ pub fn suggestions(body: &[u8], asked: &str) -> Vec<String> {
 
 // ---------- Click trackers ----------
 
+/// What ad networks add to a link.
+pub const CLICK_IDS: &[&str] = &["fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid", "mc_eid", "igshid", "igsh", "_hsenc", "_hsmi", "mkt_tok"];
+/// Signs that an address is signed, and would break if it were changed.
+pub const SIGNED: &[&str] = &["x-amz-signature", "x-goog-signature", "signature", "sig"];
+
 /// The address without the ids ad networks add, or None when there are none. Signed addresses are left alone.
 pub fn without_click_ids(url: &str) -> Option<String> {
-    const IDS: &[&str] = &["fbclid", "gclid", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid", "mc_eid", "igshid", "igsh", "_hsenc", "_hsmi", "mkt_tok"];
     if !is_web(url) {
         return None;
     }
-    const SIGNED: &[&str] = &["x-amz-signature", "x-goog-signature", "signature", "sig"];
     let (page, fragment) = url.split_once('#').map_or((url, None), |(a, b)| (a, Some(b)));
     let (base, query) = page.split_once('?')?;
     let name = |piece: &str| piece.split('=').next().unwrap_or("").to_ascii_lowercase();
     if query.split('&').any(|p| SIGNED.contains(&name(p).as_str())) {
         return None;
     }
-    let kept: Vec<&str> = query.split('&').filter(|p| !IDS.contains(&name(p).as_str())).collect();
+    let kept: Vec<&str> = query.split('&').filter(|p| !CLICK_IDS.contains(&name(p).as_str())).collect();
     if kept.len() == query.split('&').count() {
         return None;
     }

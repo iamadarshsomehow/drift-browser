@@ -3,20 +3,29 @@ name = "drift"
 version = "1.0.0"
 edition = "2021"
 license = "MIT"
-description = "A small, quiet web browser for Windows, adapted in part from Search by Office Commun"
+description = "A small, quiet web browser for Windows, Linux and Android, adapted in part from Search by Office Commun"
 
 [features]
 fast-clock = [] # only for tests/test_settings.py: tabs grow old in seconds
+test-door = [] # Linux, only for tests/test_linux.py: a socket in the data folder that runs scripts in the interface and the page
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+
+[target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62" # the implement macro names it
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 version = "0.62"
 features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dxgi_Common", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Controls", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Accessibility", "Win32_UI_Input_Pointer", "Win32_Networking_WinHttp", "Win32_Security", "Win32_System_Ole", "Win32_System_SystemServices"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+webkit = { package = "webkit6", version = "0.6", features = ["v2_44"] }
+soup = { package = "soup3", version = "0.9" }
+glib-unix = "0.22"
 
 [profile.release]
 opt-level = "s"

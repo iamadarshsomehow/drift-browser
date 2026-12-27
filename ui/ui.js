@@ -621,6 +621,7 @@ function draw() {
   }
   doors.fold.label = state.fold === "open" ? "Hide sidebar" : "Show sidebar";
   label("fold", doors.fold.label);
+  for (const name in doors) doors[name].node.hidden = !!state.platform?.missing?.includes(name);
   for (const name of ["float", "read", "hide"]) doors[name].node.disabled = !!(state.blank || state.settings);
   doors.blocking.label = `Block ads and trackers: ${state.blocking ? "on" : "off"}`;
   label("blocking", doors.blocking.label);

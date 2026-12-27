@@ -44,6 +44,14 @@ SOFTWARE.
 
 GNU General Public License, version 3 (GPL-3.0). Fetched when Drift is built, not changed, and kept as a program of its own in the `ublock` folder, with its licence in `ublock/LICENSE.txt`. `scripts/build.ps1` names the exact version. Source: <https://github.com/gorhill/uBlock> (folder `platform/mv3`); releases: <https://github.com/uBlockOrigin/uBOL-home>.
 
+## Fluent UI System Icons, by Microsoft
+
+On Linux only. `assets/icons-linux.woff2` holds 61 of them, under other codes. Source: <https://github.com/microsoft/fluentui-system-icons>. The MIT License, with the same terms as above:
+
+```
+Copyright (c) 2020 Microsoft Corporation
+```
+
 ## WebView2Loader.dll, by Microsoft
 
 From the Microsoft Edge WebView2 SDK, <https://www.nuget.org/packages/Microsoft.Web.WebView2>, not changed.
@@ -275,6 +283,67 @@ the following restrictions:
 
 3. This notice may not be removed or altered from any source distribution.
 ```
+
+## Rust crates built into Drift for Linux only
+
+Those named under `drift.exe` above that don't begin with `windows` or `webview2` are in it too. These are all used under the MIT licence, with the same terms as above.
+
+`bitflags` 2.13.2
+
+```
+Copyright (c) 2014 The Rust Project Developers
+```
+
+`cairo-rs` 0.22.11, `gdk-pixbuf` 0.22.11, `gdk4` 0.11.5, `gio` 0.22.11, `glib` 0.22.11, `glib-unix` 0.22.8, `glib-unix-sys` 0.22.9, `graphene-rs` 0.22.8, `gsk4` 0.11.5, `gtk4` 0.11.5, `pango` 0.22.9
+
+```
+Copyrights in the gtk-rs Project project are retained by their contributors.
+```
+
+`field-offset` 0.3.7
+
+```
+Copyright (c) 2016-2021 Diggory Blake, and other contributors.
+```
+
+`futures-channel` 0.3.34, `futures-core` 0.3.34, `futures-executor` 0.3.34, `futures-io` 0.3.34, `futures-task` 0.3.34, `futures-util` 0.3.34
+
+```
+Copyright (c) 2016 Alex Crichton
+Copyright (c) 2017 The Tokio Authors
+```
+
+`libc` 0.2.192
+
+```
+Copyright (c) The Rust Project Developers
+```
+
+`memoffset` 0.9.1
+
+```
+Copyright (c) 2017 Gilad Naaman
+```
+
+`slab` 0.4.12
+
+```
+Copyright (c) 2019 Carl Lerche
+```
+
+`smallvec` 1.16.7
+
+```
+Copyright (c) 2018 The Servo Project Developers
+```
+
+`soup3` 0.9.0, `soup3-sys` 0.9.0
+
+```
+Copyright (c) 2013-2017, The Gtk-rs Project Developers.
+```
+
+`cairo-sys-rs` 0.22.9, `gdk-pixbuf-sys` 0.22.9, `gdk4-sys` 0.11.5, `gio-sys` 0.22.11, `glib-sys` 0.22.11, `gobject-sys` 0.22.9, `graphene-sys` 0.22.9, `gsk4-sys` 0.11.5, `gtk4-sys` 0.11.5, `javascriptcore6` 0.6.0, `javascriptcore6-sys` 0.6.0, `pango-sys` 0.22.11, `pin-project-lite` 0.2.19, `webkit6` 0.6.1, `webkit6-sys` 0.6.0 ship no notice of their own.
 
 ## AndroidX, by the Android Open Source Project
 

@@ -1,23 +1,30 @@
 //! Small scripts run in pages.
 
+#[cfg(target_os = "linux")]
+use crate::address;
 use serde_json::{json, Value};
 
 /// The video that matters most on a page: playing first, then the largest.
+#[cfg(windows)]
 const BEST: &str = "const s=v=>(v.paused?0:1e9)+v.clientWidth*v.clientHeight;const v=[...document.querySelectorAll('video')].filter(v=>v.videoWidth).sort((a,b)=>s(b)-s(a))[0];";
 
+#[cfg(windows)]
 pub const UNFLOAT: &str = "(async()=>{if(!document.pictureInPictureElement)return 'none';await document.exitPictureInPicture();return 'closed'})()";
 
+#[cfg(windows)]
 pub fn float() -> String {
     format!("(async()=>{{{BEST}if(!v)return 'none';await v.requestPictureInPicture();return 'opened'}})()")
 }
 
 /// Leaving a tab floats its video only if it is really being watched: playing, with sound, and not tiny.
+#[cfg(windows)]
 pub fn watched() -> String {
     format!("(()=>{{{BEST}return !v||v.paused||v.muted||!v.volume||v.clientWidth<250||document.pictureInPictureElement?'none':'watched'}})()")
 }
 
 /// The page goes to an address itself, so the site sees who sent it. Only while it is still the page that was meant, or
 /// the engine's own error page, which belongs to nobody.
+#[cfg(windows)]
 pub fn leave_for(url: &str, host: &str) -> String {
     format!("(()=>{{if(location.hostname!=={}&&location.protocol!=='chrome-error:')return 'other';location.href={};return 'left'}})()", json!(host), json!(url))
 }
@@ -44,11 +51,23 @@ const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};const end=v=>{fo
 const on=[['mousemove',find],['mousedown',stop],['mouseup',stop],['pointerdown',stop],['pointerup',stop],['click',e=>{stop(e);find(e);end(el?path(el):'')}],['keydown',e=>{if(e.key==='Escape'){stop(e);end('')}}]];for(const [n,f] of on)addEventListener(n,f,true);window.driftPick=()=>end('')})";
 
 /// Runs before each page draws, so hidden things are never seen.
+#[cfg(windows)]
 pub fn hide(map: &str) -> String {
     format!("(()=>{{const l=({map})[location.hostname];if(!l)return;const s=new CSSStyleSheet();for(const q of l)try{{s.insertRule(q+'{{display:none!important}}')}}catch(e){{}}document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}})()")
 }
 
 pub const PRIVACY_SIGNAL: &str = "try{Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get:()=>true,configurable:true,enumerable:true})}catch(e){}";
+
+/// Cleans a link as it is clicked. The page still makes the request itself, so the site it goes to sees where it came from.
+#[cfg(target_os = "linux")]
+pub fn clean_links() -> String {
+    format!("{{const ids=new Set({}),signed=new Set({});{CLEAN_LINKS}}}", json!(address::CLICK_IDS), json!(address::SIGNED))
+}
+#[cfg(target_os = "linux")]
+const CLEAN_LINKS: &str = "const clean=e=>{const a=e.composedPath().find(n=>n.localName==='a');if(!a||typeof a.href!=='string'||!/^https?:/.test(a.href))return;\
+const [page,...rest]=a.href.split('#'),at=page.indexOf('?');if(at<0)return;const all=page.slice(at+1).split('&'),name=p=>p.split('=')[0].toLowerCase();\
+if(all.some(p=>signed.has(name(p))))return;const kept=all.filter(p=>!ids.has(name(p)));if(kept.length===all.length)return;\
+a.href=page.slice(0,at)+(kept.length?'?'+kept.join('&'):'')+(rest.length?'#'+rest.join('#'):'')};addEventListener('click',clean,true);addEventListener('auxclick',clean,true)";
 
 /// Tells Drift about single keys the page doesn't use itself. It runs in a world of its own, so the page can't reach `driftKey`.
 pub fn single_keys(keys: &Value) -> String {

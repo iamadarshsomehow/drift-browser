@@ -1,5 +1,7 @@
 # How Drift is built
 
+This is about Windows. What differs elsewhere is in `docs/PLATFORMS.md`.
+
 Drift is one Rust process (`windows` 0.62 + `webview2-com` 0.39, target x86_64-pc-windows-gnu) driving the WebView2 engine Windows already has.
 **The Rust host owns all state.** The interface is HTML/CSS/JS in one transparent WebView2 that only draws the state it is sent and sends commands back.
 
@@ -13,7 +15,8 @@ Mouse input arrives at the window. If the point is inside the card and not insid
 ## Files
 | File | Owner | Purpose |
 |---|---|---|
-| `src/main.rs` | host | startup, single instance, message loop, window procedure |
+| `src/main.rs` | shared | picks the system's host, and joins the interface into one page |
+| `src/windows.rs` | host | startup, single instance, message loop, window procedure |
 | `src/layers.rs` | host | DirectComposition, WebView2 creation, input routing, focus |
 | `src/browser.rs` | host | tabs, commands, events, popups, full screen, crash recovery, downloads |
 | `src/prefs.rs` | host | typed access to settings with defaults, atomic save, change notifications |

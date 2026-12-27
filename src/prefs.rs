@@ -87,6 +87,9 @@ pub const IMPLEMENTED: &[&str] = &[
     "clear.history", "clear.cookies", "clear.cache", "keys.backspaceBack", "keys.escapeStops", "keys.singleNavigation", "updates.version",
 ];
 
+/// Those of them this system can't do: WebKitGTK has no floating video, and what is behind a window is the desktop's business.
+const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["window.glass", "window.glass.dark", "float.own"] } else { &[] };
+
 /// The value as it will be kept, or None when it isn't one this setting can have.
 fn check(kind: &Kind, value: Value) -> Option<Value> {
     let ok = match kind {
@@ -184,7 +187,7 @@ impl Prefs {
 
     pub fn message(&self) -> Value {
         let values: Map<String, Value> = TABLE.iter().map(|e| (e.0.into(), self.get(e.0))).collect();
-        json!({"type": "prefs", "values": values, "implemented": IMPLEMENTED})
+        json!({"type": "prefs", "values": values, "implemented": IMPLEMENTED.iter().filter(|id| !ABSENT.contains(id)).collect::<Vec<_>>()})
     }
 
     /// Minutes a tab is left alone before it sleeps. None: never.
