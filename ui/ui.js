@@ -306,6 +306,8 @@ const mayLeave = () => {
   }, 180);
 };
 $("edge").addEventListener("pointerenter", () => slide(true));
+// The pointer may go straight back to the page, without ever crossing the column.
+$("edge").addEventListener("pointerleave", mayLeave);
 column.addEventListener("pointerenter", () => clearTimeout(leaving));
 column.addEventListener("pointerleave", mayLeave);
 column.addEventListener("focusin", event => { if (away() && event.target.matches(":focus-visible")) slide(true); });
