@@ -44,6 +44,7 @@ Your tabs stay to the side. The page gets the rest.
 Everything is on the [latest release](../../releases/latest).
 
 - **Windows:** get `Drift-1.0.0-windows-x64.zip`, unzip it, and open `drift.exe`. Nothing is installed. It is made for Windows 11, and should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
+- **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, get `Drift-1.0.0-linux-amd64.deb` and run `sudo apt install ./Drift-1.0.0-linux-amd64.deb`. On other systems, get the `.tar.gz`, unpack it, and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
 - **Android 10 or newer:** get `Drift-1.0.0-android.apk` and open it on your phone. Android asks you to allow installing apps from your browser first, because Drift is not on the Play Store. It has been tested on Android 14, in an emulator.
 
 ## Good to know
@@ -51,7 +52,7 @@ Everything is on the [latest release](../../releases/latest).
 - Drift does not update itself. Get new versions from this page.
 - Some sites, Google among them, may refuse sign-in inside smaller browsers like this one.
 - There are no bookmarks, saved passwords, private windows or sync yet.
-- The Linux version is new. It has been tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop. For now you build it yourself.
+- The Linux version is new. It has been tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop.
 
 ## Build it yourself
 
