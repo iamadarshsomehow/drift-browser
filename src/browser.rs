@@ -11,19 +11,15 @@ use crate::{
     prefs::Prefs,
     say, scripts,
     store::{self, bare, log, matches, SavedTab, Saver, Session, Store},
-    suggest,
     tiles,
-    WM_SUGGESTED,
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
-    ffi::c_void,
     path::{Path, PathBuf},
     rc::Rc,
-    sync::{mpsc::Sender, Mutex},
     time::{Duration, Instant},
 };
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
@@ -53,10 +49,10 @@ const TIMER_UPGRADE: usize = 5;
 const TIMER_ENGINE: usize = 6;
 const TIMER_UI: usize = 7;
 const TIMER_GLIDE: usize = 8;
+const TIMER_SUGGEST: usize = 9;
 const FRAME: Duration = Duration::from_millis(16);
 
 /// Answers from the thread that asks the search engine.
-static SUGGESTED: Mutex<Vec<(String, Vec<String>)>> = Mutex::new(vec![]);
 
 fn page() -> String {
     crate::page(include_str!("../data/settings.json"))
@@ -247,7 +243,8 @@ pub struct App {
     tokens: u32,
     asked: String,
     rows: Vec<Value>,
-    suggest: Option<Sender<(String, String)>>,
+    /// The words to ask the search engine about, and the address that answers.
+    asking: Option<(String, String)>,
 
     floating: Option<u32>,
     /// The video came out because Drift was left, and goes back in on return.
@@ -358,7 +355,7 @@ impl App {
             tokens: 0,
             asked: String::new(),
             rows: vec![],
-            suggest: None,
+            asking: None,
             floating: None,
             floated_away: false,
             scale: 1.0,
@@ -2291,25 +2288,37 @@ impl App {
         };
         let typed = address::to_url(q).is_some();
         self.send(json!({"type": "rows", "query": query, "rows": self.rows, "address": typed}));
-        if let Some(url) = ask {
-            let window = self.hwnd.0 as isize;
-            let ask = self.suggest.get_or_insert_with(|| {
-                suggest::start(move |asked, words| {
-                    if let Ok(mut all) = SUGGESTED.lock() {
-                        all.push((asked, words));
-                    }
-                    _ = unsafe { PostMessageW(Some(HWND(window as *mut c_void)), WM_SUGGESTED, WPARAM(0), LPARAM(0)) };
-                })
-            });
-            _ = ask.send((q.to_string(), url));
-        }
+        // Only the last of several quick questions is worth asking.
+        self.asking = ask.map(|url| (q.to_string(), url));
+        if self.asking.is_some() { self.timer(TIMER_SUGGEST, 120) } else { self.stop_timer(TIMER_SUGGEST) }
         self.asked = query;
     }
 
-    fn suggested(&mut self) {
-        let answers = SUGGESTED.lock().map(|mut a| std::mem::take(&mut *a)).unwrap_or_default();
-        let Some((_, words)) = answers.into_iter().rfind(|(asked, _)| *asked == self.asked.trim()) else { return };
-        if words.is_empty() || !self.prefs.on("search.suggest") {
+    /// The engine asks, without cookies. If Drift went online itself, some antivirus programs would hold it up the first time,
+    /// and keep it in memory after it was closed.
+    fn ask_engine(&mut self) {
+        self.stop_timer(TIMER_SUGGEST);
+        let (Some((words, url)), Some(wv)) = (self.asking.take(), self.ui.as_ref().map(|u| u.wv.clone())) else { return };
+        _ = self.devtools(&wv.clone(), "Page.getFrameTree", json!({}), move |a, tree| {
+            let args = json!({"frameId": tree["frameTree"]["frame"]["id"], "url": url, "options": {"disableCache": true, "includeCredentials": false}});
+            _ = a.devtools(&wv.clone(), "Network.loadNetworkResource", args, move |a, reply| {
+                let Some(stream) = reply["resource"]["stream"].as_str().map(String::from) else { return };
+                let good = reply["resource"]["httpStatusCode"].as_f64() == Some(200.0);
+                let handle = json!({"handle": stream});
+                _ = a.devtools(&wv.clone(), "IO.read", json!({"handle": stream, "size": 65536}), move |a, part| {
+                    _ = a.devtools(&wv, "IO.close", handle, |_, _| {});
+                    let data = part["data"].as_str().unwrap_or("");
+                    let body = if part["base64Encoded"] == true { store::from_base64(data) } else { data.into() };
+                    if good {
+                        a.suggested(&words, address::suggestions(&body, &words));
+                    }
+                });
+            });
+        });
+    }
+
+    fn suggested(&mut self, asked: &str, words: Vec<String>) {
+        if words.is_empty() || asked != self.asked.trim() || !self.prefs.on("search.suggest") || self.active().private {
             return;
         }
         self.rows.extend(words.into_iter().map(|w| json!({"kind": "suggest", "title": w, "sub": "", "url": null, "tab": null})));
@@ -3080,10 +3089,6 @@ impl App {
                 None
             }
             WM_GETOBJECT => layers::accessible(hwnd, w, l, if self.focus != Which::Ui { self.active().shown() } else { None }.or(self.ui.as_ref())?),
-            WM_SUGGESTED => {
-                self.suggested();
-                Some(LRESULT(0))
-            }
             WM_TIMER => {
                 match w.0 {
                     TIMER_STATE => self.stop_timer(TIMER_STATE),
@@ -3097,6 +3102,7 @@ impl App {
                     TIMER_ENGINE => self.engine_exited(),
                     TIMER_UI => self.load_ui(),
                     TIMER_GLIDE => self.draw(),
+                    TIMER_SUGGEST => self.ask_engine(),
                     _ => return None,
                 }
                 Some(LRESULT(0))

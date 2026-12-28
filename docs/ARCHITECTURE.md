@@ -32,7 +32,6 @@ Mouse input arrives at the window. If the point is inside the card and not insid
 | `src/address.rs` | host | what typed text means; pure and unit tested |
 | `src/keys.rs` | host | shortcuts, rebinding; pure parts unit tested |
 | `src/scripts.rs` | host | small scripts run in pages |
-| `src/suggest.rs` | host | asks the search engine for suggestions, on a thread of its own |
 | `ui/index.html`, `ui/ui.css`, `ui/ui.js` | interface | column, field, menus, toasts |
 | `ui/settings.css`, `ui/settings.js` | interface | the Settings page |
 | `data/settings.json` | shared | every setting: id, group, title, detail, more, keys, parent, within, adv, find, kind. The words of the settings Drift has say what Drift does; the rest are still Search's |
@@ -41,7 +40,7 @@ Mouse input arrives at the window. If the point is inside the card and not insid
 | `tests/screenshots.py` | tests | makes `docs/images` |
 | `scripts/test-hands-on.ps1` | tests | what needs the real keyboard, pointer or screen; run it only when nobody is working |
 
-The host embeds `ui/*` and `data/settings.json` with `include_str!` and joins them into one document for `NavigateToString` at the markers `/*UI_CSS*/ /*SETTINGS_CSS*/ /*SETTINGS_JSON*/ /*UI_JS*/ /*SETTINGS_JS*/` in `index.html`. The interface makes no network requests. Page titles and addresses are untrusted: always `textContent`, never `innerHTML`.
+The host embeds `ui/*` and `data/settings.json` with `include_str!` and joins them into one document for `NavigateToString` at the markers `/*UI_CSS*/ /*SETTINGS_CSS*/ /*SETTINGS_JSON*/ /*UI_JS*/ /*SETTINGS_JS*/` in `index.html`. The interface makes no network requests of its own. Search suggestions are fetched by the engine for the host (`ask_engine`), without cookies; the host never goes online itself, because antivirus programs hold up a new program that does. Page titles and addresses are untrusted: always `textContent`, never `innerHTML`.
 
 ## Messages
 Host to interface (`PostWebMessageAsJson`), each `{type, ...}`:

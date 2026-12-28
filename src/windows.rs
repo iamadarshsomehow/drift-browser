@@ -20,7 +20,6 @@ use windows::{
 const WM_JOBS: u32 = WM_APP + 1;
 /// Sent by a second launch.
 const WM_FORWARD: u32 = WM_APP + 2;
-pub const WM_SUGGESTED: u32 = WM_APP + 3;
 
 type Job = Box<dyn FnOnce(&mut App)>;
 enum Queued {

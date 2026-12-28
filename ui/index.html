@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<!-- connect-src is for the host: it has the engine fetch search suggestions in the name of this page, which itself asks for nothing. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https:; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Drift</title>
 <style>/*UI_CSS*/</style>
 <style>/*SETTINGS_CSS*/</style>

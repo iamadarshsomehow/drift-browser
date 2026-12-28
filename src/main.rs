@@ -14,11 +14,9 @@ mod browser;
 #[cfg(windows)]
 mod layers;
 #[cfg(windows)]
-mod suggest;
-#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-use windows::{later, later_free, main as run, now, say, WM_SUGGESTED};
+use windows::{later, later_free, main as run, now, say};
 
 #[cfg(target_os = "linux")]
 mod linux;
