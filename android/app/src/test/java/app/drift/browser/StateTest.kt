@@ -140,7 +140,46 @@ class StateTest {
         assertEquals("p", t.row())
     }
 
+    @Test fun twoTabsShareTheScreen() {
+        val t = Tabs()
+        val a = t.open("https://a.com"); val b = t.open("https://b.com"); val c = t.open("https://c.com")
+        assertFalse(t.split(c.id, c.id) || t.split(c.id, 99))
+        assertTrue(t.split(c.id, a.id)); t.ratio = 0.95f
+        assertEquals(a, t.mate); assertEquals(0.8f, t.ratio, 0f)
+        t.activate(a.id, 1); assertEquals(c, t.mate)
+        t.swap(); assertEquals(a.id to c.id, t.pair); assertEquals(0.2f, t.ratio, 0.001f)
+        val back = Tabs.fromJson(t.toJson())
+        assertEquals("https://c.com", back.mate!!.url); assertEquals(0.2f, back.ratio, 0.001f)
+        assertEquals(b, t.beyond(1)); t.activate(b.id, 2); assertNull(t.mate); assertEquals(c, t.beyond(1)); assertEquals(a, t.beyond(-1))
+        t.activate(a.id, 3); t.activate(b.id, 9); assertEquals(9, c.used); t.activate(a.id, 10)
+        assertEquals(c, t.close(a.id, false)); assertNull(t.pair)
+        assertNull(Tabs.fromJson("""{"tabs":[{"url":"https://a.com"}],"active":0,"pair":[0,7]}""").pair)
+    }
+
+    @Test fun privateTabsAreNotWrittenDown() {
+        val t = Tabs()
+        t.open("https://a.com", now = 1); val s = t.add("end", "https://secret.com", "Secret", 2, true); t.activate(s.id, 2)
+        t.split(s.id, t.all.first().id); t.setPinned(s.id, true)
+        assertFalse("secret" in t.toJson().lowercase())
+        assertEquals("https://a.com", Tabs.fromJson(t.toJson()).front!!.url)
+        t.close(s.id, false)
+        assertEquals(0, t.closed.size)
+    }
+
     // ---------- History and sites ----------
+
+    @Test fun bookmarksGoOutAndComeBack() {
+        val disk = Disk(temp.root); val s = Store(disk)
+        s.mark("https://a.com/?x=1&y=\"2\"", "A <b> & \"c\""); s.mark("javascript:1", "no"); s.mark("https://b.com", "Bee")
+        val file = s.exportMarks()
+        s.unmark("https://b.com"); assertEquals(1, s.marks().size)
+        assertEquals(1, s.importMarks(file)); assertEquals(0, s.importMarks(file))
+        assertEquals(1, s.importMarks("<DT><a add_date=\"1\" HREF=\"https://c.com/\" ICON=\"data:x\">See</A><A HREF=\"javascript:alert(1)\">bad</A>"))
+        assertEquals("Bee", s.marks("bee").single().title)
+        disk.flush()
+        val again = Store(Disk(temp.root))
+        assertEquals("A <b> & \"c\"", again.marks("a.com").single().title); assertTrue(again.marked("https://c.com/"))
+    }
 
     @Test fun historyFindsPlaces() {
         val disk = Disk(temp.root); val s = Store(disk)

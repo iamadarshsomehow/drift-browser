@@ -62,6 +62,7 @@ door("foot", "blocking", "EA18", "Block ads and trackers", () => post("toggle-bl
 door("foot", "float", "EE49", "Float video", () => post("float"), "view.float");
 door("foot", "read", "E736", "Reading mode", () => post("read"), "view.reader");
 door("foot", "hide", "ED1A", "Hide something on this site", () => post("hide"), "view.hide");
+door("foot", "beside", "E8A9", "Open a page beside this one", () => post("run", { id: "tiles.open" }), "tiles.open");
 door("foot", "settings", "E713", "Settings", () => post(state?.settings ? "settings-close" : "settings-open"), "app.settings").classList.add("far", "set");
 $("newtab").onclick = () => post("newtab");
 
@@ -99,9 +100,10 @@ function makeTab(id, arriving) {
   for (const [k, v] of [["cx", 5.5], ["cy", 5.5], ["r", 4.7]]) circle.setAttribute(k, v);
   ring.append(circle);
   // The cross is for the pointer: with the keyboard, Delete closes the tab that has focus.
+  const sound = el("button.sound", { tabIndex: -1, "aria-hidden": "true" }, icon("E767"));
   const cross = el("button.cross", { tabIndex: -1, "aria-hidden": "true", title: "Close" }, icon("E8BB"));
   const node = el("div.tab" + (arriving ? ".new" : ""), { role: "tab", tabIndex: -1, "aria-keyshortcuts": "Delete" },
-    el("span.mark"), el("span.title", {}, el("span.name"), el("span.site")), ring, cross);
+    el("span.mark"), el("span.title", {}, el("span.name"), el("span.site")), ring, sound, cross);
   node.dataset.id = id;
   node.onanimationend = () => node.classList.remove("new");
   return node;
@@ -113,17 +115,27 @@ function drawTab(node, tab) {
   node.tabIndex = tab.id === state.active ? 0 : -1;
   node.classList.toggle("loading", !!tab.loading);
   node.classList.toggle("asleep", !!tab.asleep);
+  node.classList.toggle("private", !!tab.private);
+  node.classList.toggle("tiled", !!tab.tiled);
+  node.classList.toggle("near", !!tab.tiled && tab.tiled === state.tabs.find(t => t.id === state.active)?.tiled);
+  node.classList.toggle("audible", !!tab.audible);
+  node.classList.toggle("muted", !!tab.muted);
+  if (node.quiet !== !!tab.muted) {
+    node.quiet = !!tab.muted;
+    node.children[3].replaceChildren(icon(tab.muted ? "E74F" : "E767"));
+    node.children[3].title = tab.muted ? "Unmute" : "Mute";
+  }
   const title = tabTitle(tab), site = live ? siteLine(tab) : "";
   node.classList.toggle("addressed", !!site);
-  node.setAttribute("aria-label", title + (site ? `, ${site}` : "") + (tab.pinned ? ", pinned" : "") + (tab.loading ? ", loading" : tab.asleep ? ", asleep" : ""));
+  node.setAttribute("aria-label", title + (site ? `, ${site}` : "") + (tab.pinned ? ", pinned" : "") + (tab.private ? ", private" : "") + (tab.tiled ? ", tiled" : "") + (tab.muted ? ", muted" : tab.audible ? ", playing sound" : "") + (tab.loading ? ", loading" : tab.asleep ? ", asleep" : ""));
   node.title = tab.host ? `${title}\n${tab.host}` : title;
   node.children[1].children[0].textContent = title;
   node.children[1].children[1].textContent = site;
   const src = pref("glyph") === "letters" ? null : tab.icon;
-  const look = tab.url ? `${isImage(src) ? src : ""}|${tab.host}` : "blank";
+  const look = tab.private ? "private" : tab.url ? `${isImage(src) ? src : ""}|${tab.host}` : "blank";
   if (node.look !== look) {
     node.look = look;
-    node.children[0].replaceWith(tab.url ? markOf(src, tab.host) : el("span.mark", {}, icon("E721")));
+    node.children[0].replaceWith(tab.private ? el("span.mark", {}, icon("E727")) : tab.url ? markOf(src, tab.host) : el("span.mark", {}, icon("E721")));
   }
 }
 
@@ -200,12 +212,21 @@ let drag = null, dragged = false;
 column.addEventListener("pointerdown", event => {
   dragged = false;
   const tab = tabAt(event);
-  if (event.button || !tab || event.target.closest(".cross")) return;
+  if (event.button || !tab || event.target.closest(".cross, .sound")) return;
   drag = { tab, node: tabNodes.get(tab.id), x: event.clientX, y: event.clientY, pointer: event.pointerId };
 });
 column.addEventListener("pointermove", event => {
   if (!drag) return;
   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  // Pulled out over the page, the tab becomes a tile there. The host follows the pointer from here.
+  const page = state.area ?? state.card, inPage = event.clientX > page.x + 6 && event.clientX < page.x + page.w - 6 && event.clientY > page.y && event.clientY < page.y + page.h;
+  if (inPage && !out && state.tiles && !state.settings && drag.tab.url && !column.contains(document.elementFromPoint(event.clientX, event.clientY)) && drag.tab.id !== state.active) {
+    const { tab } = drag;
+    drop(false);
+    dragged = true;
+    post("tile-grab", { id: tab.id });
+    return;
+  }
   if (!drag.rects) {
     if (Math.hypot(dx, dy) < 5) return;
     const list = drag.node.parentNode;
@@ -256,6 +277,7 @@ column.addEventListener("click", event => {
   const tab = tabAt(event);
   if (!tab || dragged) return;
   if (event.target.closest(".cross")) post("close", { id: tab.id });
+  else if (event.target.closest(".sound")) post("mute", { id: tab.id });
   else if (tab.id === state.active && !state.settings && !state.blank) post("field-open", { mode: "address" });
   else post("activate", { id: tab.id });
 });
@@ -316,17 +338,14 @@ column.addEventListener("focusout", mayLeave);
 // ---------- The field ----------
 
 const input = $("input"), list = $("list");
-const asks = { address: "Search or enter address", tabs: "Find an open tab", history: "Search your history" };
+const asks = { address: "Search or enter address", tabs: "Find an open tab", history: "Search your history", bookmarks: "Search your bookmarks", commands: "What do you want to do?" };
 let field = { open: false, mode: "address" }, offers = [], picked = -1, askedFor = null, walked = false;
 
 function takeField(next) {
-  field = { open: !!next.open, mode: next.mode in asks ? next.mode : "address" };
+  field = { open: !!next.open, mode: next.mode in asks ? next.mode : "address", new: !!next.new };
   const { mode } = field;
-  // Says where the page will open.
-  const prompt = mode === "address" && field.open && !state?.blank ? (next.new ? "New tab: " : "This tab: ") + "search or enter address" : asks[mode];
   $("field").classList.remove("refused");
-  input.placeholder = prompt;
-  input.setAttribute("aria-label", prompt);
+  drawPrompt();
   showOffers([]);
   askedFor = null;
   if (field.open || state?.blank) input.value = next.text ?? "";
@@ -335,6 +354,15 @@ function takeField(next) {
   input.focus();
   if (next.select) input.select();
   if (mode !== "address") ask();
+}
+
+/** Says where the page will open. */
+function drawPrompt() {
+  const where = state?.private && !field.new ? "Private: " : field.open && !state?.blank ? (field.new ? "New tab: " : "This tab: ") : "";
+  const prompt = field.mode === "address" && where ? where + "search or enter address" : asks[field.mode];
+  if (input.placeholder === prompt) return;
+  input.placeholder = prompt;
+  input.setAttribute("aria-label", prompt);
 }
 
 function drawField() {
@@ -358,7 +386,7 @@ function takeRows({ query, rows, address }) {
   if (askedFor === null || query.trim() !== askedFor) return;
   // The engine's suggestions come after the rest: what the arrows picked meanwhile stays picked.
   const kept = walked && picked < rows.length ? picked : null;
-  const place = rows.findIndex(r => r.kind === "history" || r.kind === "tab");
+  const place = rows.findIndex(r => r.kind === "history" || r.kind === "tab" || r.kind === "bookmark");
   showOffers(rows, kept !== null ? kept : field.mode !== "address" ? (rows.length ? 0 : -1) : pref("field.top") && !address ? place : -1);
 }
 
@@ -367,15 +395,16 @@ function showOffers(rows, pick = -1) {
   list.replaceChildren(...rows.map((row, i) => {
     const tab = row.kind === "tab" && state.tabs.find(t => t.id === row.tab);
     const lead = tab ? markOf(tab.icon, tab.host)
-      : row.kind === "history" ? markOf(row.icon, hostOf(row.url))
+      : row.kind === "history" || row.kind === "bookmark" || row.kind === "tab" ? markOf(row.icon, hostOf(row.url))
       : icon(row.kind === "command" ? "E751" : "E721");
     return el("div.offer", { role: "option", id: "offer" + i, onclick: event => choose(i, event.shiftKey), onpointerdown: event => event.preventDefault() },
       lead, el("b", {}, row.title || row.sub || row.url || ""), el("small", {}, row.title ? row.sub || "" : ""),
-      tab && field.mode === "address" ? el("em", {}, "Switch to tab") : null);
+      row.kind === "bookmark" && field.mode === "address" ? el("em", {}, "Bookmark") : null);
   }));
   list.hidden = !rows.length;
   input.setAttribute("aria-expanded", !!rows.length);
   walk(pick);
+  report();
 }
 const hostOf = url => URL.canParse(url ?? "") ? new URL(url).host : "";
 
@@ -389,7 +418,8 @@ function walk(to) {
 
 function choose(i, shift) {
   const row = offers[i];
-  if (row.kind === "tab") { post("field-close"); post("activate", { id: row.tab }); }
+  if (row.kind === "command") post("run", { id: row.id });
+  else if (row.kind === "tab") { post("field-close"); post("activate", { id: row.tab }); }
   else if (row.url) post("go-url", { url: row.url });
   else post("go", { text: row.title, shift });
 }
@@ -547,6 +577,89 @@ function question({ token, title, detail, yes }) {
   report();
 }
 
+// ---------- Tiles ----------
+
+const tileNodes = new Map();
+/** Whether a floating page lies over this one's handle. */
+const covered = (tile, all) => all.slice(all.indexOf(tile) + 1).some(o => o.float && o.x < tile.x + tile.w / 2 + 28 && o.x + o.w > tile.x + tile.w / 2 - 28 && o.y < tile.y + 13 && o.y + o.h > tile.y);
+function makeTile(id) {
+  const grab = el("div.grab", { title: "Drag to move, click for more" });
+  let from = null;
+  grab.onpointerdown = event => { if (!event.button) { event.preventDefault(); from = { x: event.clientX, y: event.clientY }; grab.setPointerCapture(event.pointerId); } };
+  grab.onpointermove = event => {
+    if (!from || Math.hypot(event.clientX - from.x, event.clientY - from.y) < 5) return;
+    from = null;
+    post("tile-grab", { id });
+  };
+  grab.onpointerup = event => {
+    if (!from) return;
+    from = null;
+    const box = grab.getBoundingClientRect();
+    post("tile-focus", { id });
+    post("tabmenu", { id, x: box.left, y: box.bottom + 2 });
+  };
+  grab.onlostpointercapture = () => { from = null; };
+  const empty = el("div.empty", { onclick: () => post("tile-focus", { id }) }, "New page");
+  return el("div.pane", {}, empty, grab);
+}
+/** What of a tile still shows under the pages that float above it, so its border never lies across them. */
+const near = (tile, above) => above.filter(o => o.x < tile.x + tile.w + 3 && o.x + o.w > tile.x - 3 && o.y < tile.y + tile.h + 3 && o.y + o.h > tile.y - 3);
+/** The floating tiles above one. */
+function above(id) { const all = state.tiles ?? [], i = all.findIndex(t => t.id === id); return i < 0 ? [] : near(all[i], all.slice(i + 1).filter(o => o.float)); }
+/** The pieces of it that no tile above lies on. */
+function pieces(tile, room = 0) {
+  const over = above(tile.id), out = [];
+  const cuts = (from, to, edges) => [from, ...edges.filter(e => e > from && e < to).sort((a, b) => a - b), to];
+  const xs = cuts(tile.x - room, tile.x + tile.w + room, over.flatMap(o => [o.x, o.x + o.w])), ys = cuts(tile.y - room, tile.y + tile.h + room, over.flatMap(o => [o.y, o.y + o.h]));
+  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
+    const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
+    if (!over.some(o => x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h)) out.push({ x: xs[i], y: ys[j], w: xs[i + 1] - xs[i], h: ys[j + 1] - ys[j] });
+  }
+  return out;
+}
+function bared(tile) {
+  if (!above(tile.id).length) return "";
+  // With some room round it, for its border.
+  return `path("M-99 -99z${pieces(tile, 60).map(r => `M${r.x - tile.x} ${r.y - tile.y}h${r.w}v${r.h}h${-r.w}z`).join("")}")`;
+}
+function drawTiles() {
+  const tiles = state.settings ? [] : state.tiles ?? [];
+  $("tiles").hidden = !tiles.length;
+  const gone = new Set(tileNodes.keys());
+  const nodes = tiles.map(tile => {
+    gone.delete(tile.id);
+    if (!tileNodes.has(tile.id)) tileNodes.set(tile.id, makeTile(tile.id));
+    const node = tileNodes.get(tile.id), on = tile.id === state.active;
+    Object.assign(node.style, { left: tile.x + "px", top: tile.y + "px", width: tile.w + "px", height: tile.h + "px", clipPath: bared(tile) });
+    node.classList.toggle("on", on && tiles.length > 1);
+    // Above the topmost tiles there is only the title bar.
+    if (tile.y < 2) node.style.setProperty("--top", "0px"); else node.style.removeProperty("--top");
+    node.classList.toggle("float", !!tile.float);
+    node.children[0].hidden = !tile.blank || on;
+    return node;
+  });
+  for (const id of gone) tileNodes.delete(id);
+  arrange($("tiles"), nodes);
+}
+function drawHint({ at }) {
+  const node = $("hint"), was = node.hidden;
+  node.hidden = !at;
+  if (!at) return;
+  if (was) node.style.transition = "none";
+  Object.assign(node.style, { left: at.x + "px", top: at.y + "px", width: at.w + "px", height: at.h + "px" });
+  if (was) { void node.offsetWidth; node.style.transition = ""; }
+}
+
+function drawSpaces() {
+  const all = state.spaces ?? [];
+  $("spaces").hidden = all.length < 2;
+  const key = all.join() + "|" + state.space;
+  if ($("spaces").key === key) return;
+  $("spaces").key = key;
+  $("spaces").replaceChildren(...all.map(n => el("button.space", { "aria-pressed": n === state.space, "aria-label": `Workspace ${n}`, title: `Workspace ${n} (Alt+${n})`, onclick: () => post("space", { n }) }, String(n))),
+    all.length < 9 ? el("button.space", { "aria-label": "New workspace", title: withKey("New workspace", "space.new"), onclick: () => post("run", { id: "space.new" }) }, "+") : "");
+}
+
 // ---------- The host ----------
 
 /** The parts of the card that take the pointer here rather than on the page. */
@@ -555,12 +668,22 @@ function report() {
   const card = state?.card;
   if (!card) return;
   let rects = [];
-  if (state.blank || state.settings || field.open || menu || $("ask").open) rects = [card];
-  else if (away()) {
-    const width = out ? column.offsetWidth : 8;
-    const left = root.classList.contains("right") ? innerWidth - width : 0;
-    const x = Math.max(card.x, left), right = Math.min(card.x + card.w, left + width);
-    if (right > x) rects = [{ x, y: card.y, w: right - x, h: card.h }];
+  const all = state.area ?? card, tiles = state.tiles ?? [];
+  if (state.settings || menu || $("ask").open) { rects = [all]; if (state.settings) $("card").style.clipPath = ""; }
+  else {
+    // An empty tile has its face here, over every page: what floats above it is cut out.
+    const mine = tiles.find(t => t.id === state.active);
+    const cut = state.blank && mine && !offers.length && above(mine.id).length;
+    $("card").style.clipPath = cut ? bared(mine) : "";
+    if (cut) rects.push(...pieces(mine)); else if (state.blank || field.open) rects.push(card);
+    for (const t of tiles) if (t.blank && t.id !== state.active) rects.push(...pieces(t));
+    if (away()) {
+      const width = out ? column.offsetWidth : 8;
+      const left = root.classList.contains("right") ? innerWidth - width : 0;
+      const x = Math.max(all.x, left), right = Math.min(all.x + all.w, left + width);
+      if (right > x) rects.push({ x, y: all.y, w: right - x, h: all.h });
+    }
+    if (pref("tiles.handles") !== false) rects.push(...tiles.filter(t => !covered(t, tiles)).map(t => ({ x: t.x + t.w / 2 - 28, y: t.y, w: 56, h: 13 })));
   }
   const said = JSON.stringify(rects.map(({ x, y, w, h }) => ({ x, y, w, h })));
   if (said === reported) return;
@@ -576,8 +699,9 @@ function take(next) {
   const was = state;
   state = next;
   // The tab a menu came from is out of sight now.
-  if (was && was.fold !== state.fold) closeMenu(null);
+  if (was && (was.fold !== state.fold || was.space !== state.space)) closeMenu(null);
   draw();
+  drawPrompt();
   if (state.blank && !state.settings && !field.open && (was?.active !== state.active || was?.settings)) {
     input.value = "";
     askedFor = null;
@@ -608,8 +732,15 @@ function draw() {
   if (!away() && out) { out = false; set("out", false); }
   if (root.classList.contains("icons")) root.style.removeProperty("--side");
   else root.style.setProperty("--side", sideOf() + "px");
+  set("glide", state.glide);
+  set("neon-off", pref("tiles.border") === "off");
+  set("neon-glow", pref("tiles.border") === "glow");
+  set("no-handles", pref("tiles.handles") === false);
   Object.assign($("card").style, { left: card.x + "px", top: card.y + "px", width: card.w + "px", height: card.h + "px" });
-  $("card").style.setProperty("--radius", state.fullscreen || pref("layout.cards") === false ? "0px" : (card.r ?? 10) + "px");
+  $("card").style.setProperty("--radius", pref("layout.cards") === false ? "0px" : (card.r ?? 10) + "px");
+  root.style.setProperty("--radius", pref("layout.cards") === false ? "0px" : (card.r ?? 10) + "px");
+  // With no room between the tiles the border lies on the page's edge.
+  root.style.setProperty("--out", (pref("tiles.gap") ?? 8) >= 4 ? "2px" : "0px");
 
   const tab = state.tabs.find(t => t.id === state.active);
   doors.back.node.disabled = !state.canBack;
@@ -629,7 +760,10 @@ function draw() {
   label("blocking", doors.blocking.label);
   doors.blocking.node.setAttribute("aria-pressed", !!state.blocking);
   doors.settings.node.setAttribute("aria-pressed", !!state.settings);
+  doors.beside.node.disabled = !!(state.blank || state.settings);
   drawTabs();
+  drawSpaces();
+  drawTiles();
   drawHome();
   drawLine();
   Settings.show(!!state.settings);
@@ -641,6 +775,7 @@ const heard = {
   prefs(message) { prefs = message; if (state) draw(); Settings.changed(); },
   field: takeField,
   rows: takeRows,
+  hint: drawHint,
   toast: message => toast(message.text),
   ask: question,
   shortcuts(message) { keys = message.items; labelDoors(); Settings.keysChanged(); },

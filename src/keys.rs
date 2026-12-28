@@ -59,13 +59,43 @@ pub const COMMANDS: &[Command] = &[
     c("history.show", "Show history", "History", &["Ctrl+H"]),
     c("history.downloads", "Downloads", "History", &["Ctrl+J"]),
     c("history.clear", "Clear history", "History", &["Ctrl+Shift+Delete"]),
+    c("app.commands", "Find a command", "Drift", &["F1"]),
+    c("file.newPrivate", "New private tab", "File", &["Ctrl+Shift+N"]),
+    c("page.picture", "Save the whole page as a picture", "File", &["Ctrl+Shift+S"]),
+    c("tabs.mute", "Mute or unmute this tab", "Tabs", &["Ctrl+M"]),
+    c("bookmarks.add", "Bookmark this page", "Bookmarks", &["Ctrl+Shift+D"]),
+    c("bookmarks.show", "Show bookmarks", "Bookmarks", &["Ctrl+Shift+O"]),
+    c("tiles.open", "Open a page beside this one", "Tiles", &["Alt+T", "Ctrl+\\"]),
+    c("tiles.all", "Tile every tab here", "Tiles", &["Alt+A"]),
+    c("tiles.leave", "Take this page out of the tiles", "Tiles", &["Alt+O"]),
+    c("tiles.big", "Make this tile large, or small again", "Tiles", &["Alt+F"]),
+    c("tiles.lift", "Float this tile, or put it back", "Tiles", &["Alt+V"]),
+    c("tiles.turn", "Turn this split the other way", "Tiles", &["Alt+J"]),
+    c("tiles.even", "Make the tiles even", "Tiles", &["Alt+E"]),
+    c("tiles.style", "Next layout", "Tiles", &["Alt+Y"]),
+    c("tiles.left", "Go to the tile on the left", "Tiles", &["Ctrl+Alt+Left"]),
+    c("tiles.right", "Go to the tile on the right", "Tiles", &["Ctrl+Alt+Right"]),
+    c("tiles.up", "Go to the tile above", "Tiles", &["Ctrl+Alt+Up"]),
+    c("tiles.down", "Go to the tile below", "Tiles", &["Ctrl+Alt+Down"]),
+    c("tiles.swapLeft", "Swap with the tile on the left", "Tiles", &["Ctrl+Alt+Shift+Left"]),
+    c("tiles.swapRight", "Swap with the tile on the right", "Tiles", &["Ctrl+Alt+Shift+Right"]),
+    c("tiles.swapUp", "Swap with the tile above", "Tiles", &["Ctrl+Alt+Shift+Up"]),
+    c("tiles.swapDown", "Swap with the tile below", "Tiles", &["Ctrl+Alt+Shift+Down"]),
+    c("tiles.pushLeft", "Move the border left", "Tiles", &["Alt+Shift+Left"]),
+    c("tiles.pushRight", "Move the border right", "Tiles", &["Alt+Shift+Right"]),
+    c("tiles.pushUp", "Move the border up", "Tiles", &["Alt+Shift+Up"]),
+    c("tiles.pushDown", "Move the border down", "Tiles", &["Alt+Shift+Down"]),
+    c("space.next", "Next workspace", "Workspaces", &["Alt+PageDown"]),
+    c("space.previous", "Previous workspace", "Workspaces", &["Alt+PageUp"]),
+    c("space.new", "New workspace", "Workspaces", &["Alt+N"]),
 ];
 
-/// Commands the engine of this system can't carry out: WebKitGTK has no floating video.
-const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["view.float"] } else { &[] };
+/// Commands this system doesn't have: WebKitGTK has no floating video, and what came with version 2 is only on Windows so far.
+/// An ending dot stands for every command that begins so.
+const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["view.float", "app.commands", "file.newPrivate", "page.picture", "tabs.mute", "bookmarks.", "tiles.", "space."] } else { &[] };
 
 fn commands() -> impl Iterator<Item = &'static Command> {
-    COMMANDS.iter().filter(|c| !ABSENT.contains(&c.id))
+    COMMANDS.iter().filter(|c| !ABSENT.iter().any(|a| c.id == *a || a.ends_with('.') && c.id.starts_with(a)))
 }
 
 impl Combo {
@@ -104,6 +134,7 @@ impl Combo {
         let plain_ctrl = self.ctrl && !self.alt && !self.shift;
         matches!(self.key.as_str(), "Escape" | "Enter")
             || plain_ctrl && (["A", "C", "V", "X", "Z", "Y"].contains(&self.key.as_str()) || self.tab_number().is_some())
+            || cfg!(windows) && self.space_number().is_some()
             || self.alt && ["F4", "Tab", "Space"].contains(&self.key.as_str())
             // Ctrl+Alt is AltGr, which types characters on many keyboards.
             || self.ctrl && self.alt && self.key.chars().count() == 1
@@ -112,6 +143,12 @@ impl Combo {
     pub fn tab_number(&self) -> Option<usize> {
         let n = self.key.parse::<usize>().ok()?;
         (self.ctrl && !self.alt && !self.shift && (1..=9).contains(&n)).then_some(n)
+    }
+
+    /// Alt and a number is a workspace; with Shift the tab goes along.
+    pub fn space_number(&self) -> Option<u8> {
+        let n = self.key.parse::<u8>().ok()?;
+        (self.alt && !self.ctrl && (1..=9).contains(&n)).then_some(n)
     }
 }
 

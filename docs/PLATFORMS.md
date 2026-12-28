@@ -21,7 +21,7 @@ GTK 4.14 and WebKitGTK 6.0 (2.44 or later), crates `gtk4` 0.11 and `webkit6` 0.6
 
 - **Layers:** a `GtkOverlay` holds the card with the pages, and over it the see-through interface. The interface's view is a subclass whose `contains` says no wherever the page shows through, so GTK gives those clicks to the page.
 - **Messages** are the same as on Windows. A small script gives the interface a `chrome.webview` over WebKit's message handler. `platform.missing` names the buttons this system can't have.
-- **Not here:** floating video (WebKitGTK has no picture-in-picture), glass, a list of downloads (Ctrl+J opens the folder), and the window's place on screen (only the desktop knows it).
+- **Not here:** tiles, workspaces, private tabs and page pictures, which are only in the Windows host so far (`keys.rs` and `prefs.rs` leave them out); floating video (WebKitGTK has no picture-in-picture), glass, a list of downloads (Ctrl+J opens the folder), and the window's place on screen (only the desktop knows it).
 - **Sleeping tabs:** WebKitGTK can't suspend a page, so its view is put away and its Back history kept. The page loads again when shown. Answers to a form are never put away.
 - **Whose address it is:** the engine doesn't say which frame a navigation belongs to, so `decide` never redirects one. Click ids are taken out inside the page as a link is clicked, and HTTPS first covers only addresses Drift itself goes to.
 - **Scripts Drift runs** count as a click for the engine. Popups from that page are refused for the next seconds unless the user clicks.

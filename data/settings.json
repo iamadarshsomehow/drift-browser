@@ -12,6 +12,11 @@
    "title": "Sync and other devices"
   },
   {
+   "id": "marks",
+   "page": "general",
+   "title": "Bookmarks"
+  },
+  {
    "id": "downloads",
    "page": "general",
    "title": "Downloads"
@@ -50,6 +55,11 @@
    "id": "closing",
    "page": "tabs",
    "title": "Closing and switching"
+  },
+  {
+   "id": "tiles",
+   "page": "tabs",
+   "title": "Tiles and split view"
   },
   {
    "id": "memory",
@@ -4198,6 +4208,122 @@
    "adv": false,
    "find": true,
    "kind": "note"
+  },
+  {
+   "id": "tiles.auto",
+   "group": "tiles",
+   "title": "Tile new tabs by themselves",
+   "detail": "Every new tab opens beside the page you're on, until there is no room left",
+   "more": "Like a tiling window manager. A tab that no longer fits opens on its own, as before. Off, Alt+T opens a page beside this one when you want it.",
+   "keys": [
+    "tiles.auto"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tiles.style",
+   "group": "tiles",
+   "title": "Layout",
+   "detail": "How tiles arrange themselves",
+   "more": "Dwindle splits the page you're on along its longer side. Main and stack keeps one large page with the others beside it. Alt+Y goes to the next layout.",
+   "keys": [
+    "tiles.style"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tiles.gap",
+   "group": "tiles",
+   "title": "Space between tiles",
+   "detail": "Drag that space with the mouse to change the sizes",
+   "more": "",
+   "keys": [
+    "tiles.gap"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tiles.border",
+   "group": "tiles",
+   "title": "Border round the tile you're on",
+   "detail": "A neon line, or a glow that turns slowly",
+   "more": "",
+   "keys": [
+    "tiles.border"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tiles.hover",
+   "group": "tiles",
+   "title": "The tile under the pointer gets the keys",
+   "detail": "No click needed to go from one page to another",
+   "more": "",
+   "keys": [
+    "tiles.hover"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "tiles.handles",
+   "group": "tiles",
+   "title": "Show a handle on each tile",
+   "detail": "A small bar at the top: drag it to move the page, click it for more",
+   "more": "Alt and the left button moves a tile from anywhere in it, Alt and the right button changes its size.",
+   "keys": [
+    "tiles.handles"
+   ],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.import",
+   "group": "marks",
+   "title": "Bring bookmarks in",
+   "detail": "From the bookmarks file (.html) any browser can save",
+   "more": "Pages you already have are left out. In Edge, Chrome and Firefox, look for Export bookmarks in the bookmarks manager.",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
+  },
+  {
+   "id": "bookmarks.export",
+   "group": "marks",
+   "title": "Save bookmarks to a file",
+   "detail": "A file any browser can bring in",
+   "more": "",
+   "keys": [],
+   "parent": "",
+   "within": "",
+   "adv": false,
+   "find": false,
+   "kind": "control"
   }
  ]
 }

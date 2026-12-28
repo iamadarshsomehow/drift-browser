@@ -269,7 +269,7 @@ def suggestions():
     def offered():
         a.cmd("field-open", mode="address"); a.ui.js("input.value='';input.focus()")
         a.ui.call("Input.insertText", text="weather tom")
-        seen = until(lambda: a.ui.js("offers.filter(o=>o.kind=='suggest').length") > 0, 3)
+        seen = until(lambda: a.ui.js("offers.filter(o=>o.kind=='suggest').length") > 0, 7)
         a.cmd("field-close")
         return seen
     ok("none at first", not offered())

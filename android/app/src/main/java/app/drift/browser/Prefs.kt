@@ -80,6 +80,8 @@ class Prefs(private val disk: Disk) {
         /** Every setting of settings-android.json. A test keeps the two alike. */
         val CONTROLS: Map<String, Control> = mapOf(
             "general.default" to Control.Button("Choose"),
+            "bookmarks.import" to Control.Button("Choose a file"),
+            "bookmarks.export" to Control.Button("Save"),
             "look" to Control.Choice("look", listOf("system" to "System", "light" to "Light", "dark" to "Dark")),
             "layout.cards" to Control.Switch("layout.cards"),
             "fold.loadingLine" to Control.Switch("fold.loadingLine"),

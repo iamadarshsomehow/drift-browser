@@ -1,5 +1,6 @@
 //! The window's layers: DirectComposition, WebView2 creation, the frame behind them, and input routing.
 
+use crate::tiles::Rect;
 use std::collections::HashMap;
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::{
@@ -34,6 +35,7 @@ pub struct Layer {
     pub ctl: ICoreWebView2Controller,
     pub wv: ICoreWebView2,
     visual: IDCompositionVisual2,
+    clip: IDCompositionRectangleClip,
 }
 
 impl Drop for Layer {
@@ -60,13 +62,12 @@ impl Layer {
     }
 }
 
-/// The visuals, bottom to top: the page, clipped to its card, then the interface over everything.
+/// The visuals, bottom to top: the pages, each clipped to its own place, then the interface over everything.
 pub struct Stage {
     device: IDCompositionDesktopDevice,
     _target: IDCompositionTarget,
-    page: IDCompositionVisual2,
+    pages: IDCompositionVisual2,
     ui: IDCompositionVisual2,
-    clip: IDCompositionRectangleClip,
 }
 
 impl Stage {
@@ -74,43 +75,55 @@ impl Stage {
         unsafe {
             let device: IDCompositionDesktopDevice = DCompositionCreateDevice2(None)?;
             let target = device.CreateTargetForHwnd(hwnd, true)?;
-            let (root, page, ui) = (device.CreateVisual()?, device.CreateVisual()?, device.CreateVisual()?);
-            root.AddVisual(&page, false, None)?;
-            root.AddVisual(&ui, true, &page)?;
+            let (root, pages, ui) = (device.CreateVisual()?, device.CreateVisual()?, device.CreateVisual()?);
+            root.AddVisual(&pages, false, None)?;
+            root.AddVisual(&ui, true, &pages)?;
             target.SetRoot(&root)?;
-            let clip = device.CreateRectangleClip()?;
-            page.SetClip(&clip)?;
-            Ok(Self { device, _target: target, page, ui, clip })
+            Ok(Self { device, _target: target, pages, ui })
         }
     }
 
     /// Starts a WebView2 on a visual of its own. The interface's is shown at once, a page's by `show`.
-    pub fn create(&self, env: &ICoreWebView2Environment, hwnd: HWND, ui: bool, done: impl FnOnce(Result<Layer>) + 'static) -> Result<()> {
+    /// A private one keeps what it learns in memory, and forgets it with the last private page.
+    pub fn create(&self, env: &ICoreWebView2Environment, hwnd: HWND, ui: bool, private: bool, done: impl FnOnce(Result<Layer>) + 'static) -> Result<()> {
         unsafe {
-            let visual = self.device.CreateVisual()?;
+            let (visual, clip) = (self.device.CreateVisual()?, self.device.CreateRectangleClip()?);
             if ui {
                 self.ui.RemoveAllVisuals()?;
                 self.ui.AddVisual(&visual, true, None)?;
+            } else {
+                visual.SetClip(&clip)?;
             }
             let handler = CreateCoreWebView2CompositionControllerCompletedHandler::create(Box::new(move |error, comp| {
                 done(error.and_then(|_| {
                     let comp = comp.ok_or(E_POINTER)?;
                     comp.SetRootVisualTarget(&visual)?;
                     let ctl: ICoreWebView2Controller = comp.cast()?;
-                    Ok(Layer { wv: ctl.CoreWebView2()?, comp, ctl, visual })
+                    Ok(Layer { wv: ctl.CoreWebView2()?, comp, ctl, visual, clip })
                 }));
                 Ok(())
             }));
+            if private {
+                let env = env.cast::<ICoreWebView2Environment10>()?;
+                let options = env.CreateCoreWebView2ControllerOptions()?;
+                options.SetIsInPrivateModeEnabled(true)?;
+                return env.CreateCoreWebView2CompositionControllerWithOptions(hwnd, &options, &handler);
+            }
             env.cast::<ICoreWebView2Environment3>()?.CreateCoreWebView2CompositionController(hwnd, &handler)
         }
     }
 
-    /// Puts this page, or none, in the card.
-    pub fn show(&self, page: Option<&Layer>) -> Result<()> {
+    /// Shows these pages and no others, the last on top.
+    pub fn show(&self, pages: &[&Layer]) -> Result<()> {
         unsafe {
-            self.page.RemoveAllVisuals()?;
-            if let Some(p) = page {
-                self.page.AddVisual(&p.visual, true, None)?;
+            self.pages.RemoveAllVisuals()?;
+            let mut below: Option<&Layer> = None;
+            for page in pages {
+                match below {
+                    Some(b) => self.pages.AddVisual(&page.visual, true, &b.visual)?,
+                    None => self.pages.AddVisual(&page.visual, true, None)?,
+                }
+                below = Some(page);
             }
             self.commit()
         }
@@ -119,16 +132,19 @@ impl Stage {
     pub fn commit(&self) -> Result<()> {
         unsafe { self.device.Commit() }
     }
+}
 
-    pub fn place(&self, card: RECT, radius: f32) -> Result<()> {
+impl Layer {
+    /// Where a page is drawn: its corner, and how much of it shows. `Stage::commit` makes it so.
+    pub fn place(&self, at: &Rect, radius: f32) -> Result<()> {
         unsafe {
-            let (p, c) = (&self.page, &self.clip);
-            p.SetOffsetX2(card.left as f32)?;
-            p.SetOffsetY2(card.top as f32)?;
+            let (p, c) = (&self.visual, &self.clip);
+            p.SetOffsetX2(at.x as f32)?;
+            p.SetOffsetY2(at.y as f32)?;
             c.SetLeft2(0.0)?;
             c.SetTop2(0.0)?;
-            c.SetRight2((card.right - card.left) as f32)?;
-            c.SetBottom2((card.bottom - card.top) as f32)?;
+            c.SetRight2(at.w as f32)?;
+            c.SetBottom2(at.h as f32)?;
             c.SetTopLeftRadiusX2(radius)?;
             c.SetTopLeftRadiusY2(radius)?;
             c.SetTopRightRadiusX2(radius)?;
@@ -136,8 +152,7 @@ impl Stage {
             c.SetBottomLeftRadiusX2(radius)?;
             c.SetBottomLeftRadiusY2(radius)?;
             c.SetBottomRightRadiusX2(radius)?;
-            c.SetBottomRightRadiusY2(radius)?;
-            self.commit()
+            c.SetBottomRightRadiusY2(radius)
         }
     }
 }
@@ -177,14 +192,14 @@ fn fill(dc: HDC, r: RECT, rgb: u32, alpha: f64) {
     unsafe { StretchDIBits(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, 0, 0, 1, 1, Some(&pixel as *const u32 as _), &info, DIB_RGB_COLORS, SRCCOPY) };
 }
 
-/// Paints the frame and, while no page covers it, the card's ground.
-pub fn paint(hwnd: HWND, look: Look, card: Option<(RECT, f64)>) {
+/// Paints the frame and the ground of the places no page covers yet.
+pub fn paint(hwnd: HWND, look: Look, bare: &[RECT], radius: f64) {
     unsafe {
         let mut ps = PAINTSTRUCT::default();
         let dc = BeginPaint(hwnd, &mut ps);
         let (frame, solid) = look.glass.map_or((look.frame, 1.0), |dark| (0, dark));
         fill(dc, ps.rcPaint, frame, solid);
-        if let Some((r, radius)) = card {
+        for r in bare.iter().copied() {
             let ground = if look.dark { 0x1c1c1c } else { 0xffffff };
             let n = radius.round() as i32;
             fill(dc, RECT { top: r.top + n, bottom: r.bottom - n, ..r }, ground, 1.0);
@@ -202,37 +217,51 @@ pub fn paint(hwnd: HWND, look: Look, card: Option<(RECT, f64)>) {
 
 // ---------- Input ----------
 
+/// A tab's page, by the tab's id, or the interface.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Which {
-    Page,
+    Page(u32),
     Ui,
 }
 
 /// Where things are, for deciding who gets a press.
 pub struct Scene<'a> {
-    pub page: Option<&'a Layer>,
+    /// The pages on screen and their places, bottom to top.
+    pub pages: Vec<(u32, &'a Layer, RECT)>,
     pub ui: Option<&'a Layer>,
-    pub card: RECT,
-    /// Parts of the card the interface has claimed.
+    /// Parts of the pages the interface has claimed.
     pub regions: &'a [RECT],
 }
 
-fn inside(r: &RECT, p: POINT) -> bool {
+pub fn inside(r: &RECT, p: POINT) -> bool {
     p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
 }
 
 impl Scene<'_> {
-    fn at(&self, p: POINT) -> Which {
-        if self.page.is_some() && inside(&self.card, p) && !self.regions.iter().any(|r| inside(r, p)) { Which::Page } else { Which::Ui }
+    pub fn at(&self, p: POINT) -> Which {
+        if self.regions.iter().any(|r| inside(r, p)) {
+            return Which::Ui;
+        }
+        self.pages.iter().rev().find(|(_, _, r)| inside(r, p)).map_or(Which::Ui, |t| Which::Page(t.0))
+    }
+
+    fn page(&self, id: u32) -> Option<&(u32, &Layer, RECT)> {
+        self.pages.iter().find(|t| t.0 == id)
     }
 
     fn layer(&self, which: Which) -> Option<&Layer> {
-        if which == Which::Page { self.page } else { self.ui }
+        match which {
+            Which::Page(id) => self.page(id).map(|t| t.1),
+            Which::Ui => self.ui,
+        }
     }
 
     /// A point in the window as the layer counts it.
     fn local(&self, which: Which, p: POINT) -> POINT {
-        if which == Which::Page { POINT { x: p.x - self.card.left, y: p.y - self.card.top } } else { p }
+        match which {
+            Which::Page(id) => self.page(id).map_or(p, |(_, _, r)| POINT { x: p.x - r.left, y: p.y - r.top }),
+            Which::Ui => p,
+        }
     }
 }
 
@@ -241,12 +270,14 @@ pub struct Input {
     over: Option<Which>,
     /// The layer that got the press keeps the pointer until every button is up.
     held: Option<Which>,
+    /// Whether a button was down at the last word of the mouse.
+    pressed: bool,
     tracking: bool,
     pointers: HashMap<u32, Which>,
     dragged: Option<(IDataObject, Option<Which>)>,
 }
 
-fn point(l: LPARAM) -> POINT {
+pub fn point(l: LPARAM) -> POINT {
     POINT { x: l.0 as i16 as i32, y: (l.0 >> 16) as i16 as i32 }
 }
 
@@ -282,7 +313,8 @@ impl Input {
             _ = unsafe { layer.comp.SendMouseInput(COREWEBVIEW2_MOUSE_EVENT_KIND(msg as i32), COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS(keys), data, scene.local(which, p)) };
         }
         let buttons = 0x73; // MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1 and MK_XBUTTON2
-        if self.held.is_some() && !down && !wheel && keys & buttons == 0 {
+        self.pressed = keys & buttons != 0;
+        if self.held.is_some() && !down && !wheel && !self.pressed {
             self.held = None;
             _ = unsafe { ReleaseCapture() };
         }
@@ -303,7 +335,20 @@ impl Input {
     }
 
     pub fn capture_lost(&mut self) {
-        self.held = None;
+        (self.held, self.pressed) = (None, false);
+    }
+
+    /// The page under the pointer.
+    pub fn over(&self) -> Option<Which> {
+        self.over
+    }
+
+    pub fn is_pressed(&self) -> bool {
+        self.pressed
+    }
+
+    pub fn is_held(&self) -> bool {
+        self.held.is_some()
     }
 
     /// The cursor the layer under the pointer wants.

@@ -137,6 +137,8 @@ class SettingsPanel(private val host: MainActivity) {
     private fun press(i: Item) {
         when (i.id) {
             "general.default" -> host.becomeDefault()
+            "bookmarks.import" -> host.importMarks()
+            "bookmarks.export" -> host.exportMarks()
             "privacy.forget" -> answers()
             "updates.version" -> AlertDialog.Builder(host).setTitle("Drift").setMessage(host.assets.open("notices.txt").bufferedReader().use { it.readText() }).setPositiveButton("Close", null).show()
             else -> host.clear(i.id)

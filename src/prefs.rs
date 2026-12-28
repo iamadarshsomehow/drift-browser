@@ -76,6 +76,12 @@ const TABLE: &[(&str, Kind, &str)] = &[
     ("keys.backspaceBack", Bool, "false"),
     ("keys.escapeStops", Bool, "false"),
     ("keys.singleNavigation", Bool, "false"),
+    ("tiles.auto", Bool, "false"),
+    ("tiles.style", One(&["dwindle", "master", "columns", "grid"]), "\"dwindle\""),
+    ("tiles.gap", Num(0.0, 32.0), "8"),
+    ("tiles.border", One(&["off", "line", "glow"]), "\"line\""),
+    ("tiles.hover", Bool, "false"),
+    ("tiles.handles", Bool, "true"),
 ];
 
 /// Items of data/settings.json that work. The interface shows no others.
@@ -85,10 +91,11 @@ pub const IMPLEMENTED: &[&str] = &[
     "tabs.keepWindow", "tabs.closeGoesBack", "tabs.sleep", "tabs.sleep.dim", "tabs.close.after", "tabs.lazy", "search.engine", "search.shift", "search.suggest", "field.top",
     "search.keywords", "float.own", "pageZoom", "newtab.floating", "newtab.high", "start.fresh", "shield", "sites.keep", "privacy.clickIDs", "privacy.gpc", "privacy.httpsFirst",
     "clear.history", "clear.cookies", "clear.cache", "keys.backspaceBack", "keys.escapeStops", "keys.singleNavigation", "updates.version",
+    "tiles.auto", "tiles.style", "tiles.gap", "tiles.border", "tiles.hover", "tiles.handles", "bookmarks.import", "bookmarks.export",
 ];
 
 /// Those of them this system can't do: WebKitGTK has no floating video, and what is behind a window is the desktop's business.
-const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["window.glass", "window.glass.dark", "float.own"] } else { &[] };
+const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["window.glass", "window.glass.dark", "float.own", "tiles.auto", "tiles.style", "tiles.gap", "tiles.border", "tiles.hover", "tiles.handles", "bookmarks.import", "bookmarks.export"] } else { &[] };
 
 /// The value as it will be kept, or None when it isn't one this setting can have.
 fn check(kind: &Kind, value: Value) -> Option<Value> {

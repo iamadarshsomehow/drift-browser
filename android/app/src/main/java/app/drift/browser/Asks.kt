@@ -87,13 +87,13 @@ class Asks(private val host: MainActivity) {
         val origin = Address.origin(from)
         val safe = origin != null && (origin.startsWith("https://") || Address.isLoopback(Address.host(origin)))
         if (origin == null || !safe || what.isEmpty() || !host.isFront(page)) return done(false)
-        val before = what.map { host.store.allowed(origin, it) }
+        val before = what.map { if (page.tab.secret) null else host.store.allowed(origin, it) }
         if (false in before) return done(false)
         if (null !in before) return phone(what, done)
         val name = Address.host(origin)
         val inside = Address.host(page.tab.url).takeIf { it != name }?.let { " It is part of the page from $it." }.orEmpty()
-        val detail = if ("protected video" in what) "To play protected video, a site gets a code that can recognise this phone." else "Drift remembers your answer for this site. Settings can undo it."
-        fun keep(yes: Boolean) = what.forEach { host.store.allow(origin, it, yes) }
+        val detail = if ("protected video" in what) "To play protected video, a site gets a code that can recognise this phone." else if (page.tab.secret) "Your answer is not remembered, because this tab is private." else "Drift remembers your answer for this site. Settings can undo it."
+        fun keep(yes: Boolean) = if (page.tab.secret) Unit else what.forEach { host.store.allow(origin, it, yes) }
         asked()
         ask("Let $name use your ${what.joinToString(" and ")}?", detail + inside, "Allow", "Don't allow", { keep(false); done(false) }, { done(false) }) { keep(true); phone(what, done) }
     }

@@ -1,5 +1,6 @@
 package app.drift.browser
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DownloadManager
 import android.app.PictureInPictureParams
@@ -30,6 +31,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
@@ -61,12 +63,17 @@ class MainActivity : Activity() {
 
     private lateinit var root: FrameLayout
     private lateinit var card: FrameLayout
-    private lateinit var stage: FrameLayout
+    private lateinit var deck: Deck
+    /** What lies over the page in front, and over it alone. */
+    private lateinit var top: FrameLayout
+    /** Stands in for the page beside, while that has nothing to show. */
+    private lateinit var beyond: TextView
     private lateinit var over: FrameLayout
     private lateinit var line: View
     private lateinit var bar: LinearLayout
     private lateinit var pill: LinearLayout
     private lateinit var warn: TextView
+    private lateinit var veil: TextView
     private lateinit var name: TextView
     private lateinit var soon: TextView
     private lateinit var count: TextView
@@ -88,6 +95,16 @@ class MainActivity : Activity() {
 
     val front get() = tabs.front
     val page get() = pages[tabs.active]
+    /** The pages on screen: the one in front, and the one beside it. */
+    private var awake = emptyList<Page>()
+    /** Lets the pages on screen run, and those that were there before rest. */
+    private fun rouse() {
+        val now = shown()
+        awake.filter { it !in now && pages[it.tab.id] === it }.forEach { it.view.onPause() }
+        now.forEach { it.view.onResume() }
+        awake = now
+    }
+    private fun shown() = listOfNotNull(page, tabs.mate?.let { pages[it.id] })
     fun isFront(p: Page) = pages[tabs.active] === p && !isStopped
     private var isStopped = true
     /** The phone has no web engine; only a message is on screen. */
@@ -117,7 +134,7 @@ class MainActivity : Activity() {
         if (SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         if (SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
         build()
-        try { Drift.watchWorkers(); android.webkit.WebView(this).destroy() } catch (e: Exception) { return noEngine() }
+        try { Drift.watchWorkers(); Drift.tidy(); android.webkit.WebView(this).destroy() } catch (e: Exception) { return noEngine() }
         val asked = if (state == null) visitor(intent) else null
         if (asked != null) openVisitor(asked) else activate(front?.id ?: tabs.all.firstOrNull { !it.pinned }?.id ?: blank().id)
     }
@@ -148,7 +165,8 @@ class MainActivity : Activity() {
         if (dead) return
         isStopped = false
         for (t in tabs.expire((prefs["tabs.close.after"] as Number).toInt(), now())) drop(t.id)
-        page?.view?.onResume()
+        forget()
+        rouse()
         changed()
     }
 
@@ -158,8 +176,9 @@ class MainActivity : Activity() {
         if (dead) return
         // Also how the small video window closes.
         if (full != null) leaveFullScreen()
-        page?.view?.onPause()
+        shown().forEach { it.view.onPause() }
         front?.used = now()
+        tabs.mate?.used = now()
         CookieManager.getInstance().flush()
         saveTabs()
         disk.flush()
@@ -169,6 +188,7 @@ class MainActivity : Activity() {
         asks.close()
         pages.values.forEach { it.close() }
         pages.clear()
+        if (!dead) Drift.forget()
         super.onDestroy()
     }
 
@@ -180,7 +200,7 @@ class MainActivity : Activity() {
     override fun onConfigurationChanged(new: Configuration) {
         super.onConfigurationChanged(new)
         theme.rebase()
-        if (!dead && full == null && stale()) rebuild()
+        if (!dead && full == null) { if (stale()) rebuild() else changed() }
     }
 
     fun applyLook() {
@@ -199,7 +219,7 @@ class MainActivity : Activity() {
     private fun rebuild() {
         val shown = panel?.tag as? String
         closePanel(); endTool()
-        pages.values.forEach { stage.removeView(it.view) }
+        pages.values.forEach { deck.removeView(it.view) }
         build()
         pages.values.forEach(::place)
         changed()
@@ -215,28 +235,30 @@ class MainActivity : Activity() {
         builtFor = Configuration(resources.configuration)
         ui = Ui(this)
         val p = ui.p
-        stage = FrameLayout(this)
+        deck = Deck(this)
+        deck.visited = { v -> tabs.mate?.id?.takeIf { pages[it]?.view === v }?.let { id -> main.post { if (tabs.mate?.id == id) activate(id) } } }
         over = FrameLayout(this).also(ui::block)
         overKind = ""
         line = View(this).apply { setBackgroundColor(p.line); pivotX = 0f; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         soon = ui.text("", 14f).apply { background = ui.round(p.ground, 18, p.hairline); elevation = ui.dp(2).toFloat(); setPadding(ui.dp(16), 0, ui.dp(16), 0); visibility = View.GONE }
-        card = FrameLayout(this).apply {
-            setBackgroundColor(p.ground)
-            addView(stage, ui.fill()); addView(over, ui.fill()); addView(line, FrameLayout.LayoutParams(-1, ui.dp(3)))
+        top = FrameLayout(this).apply {
+            addView(over, ui.fill()); addView(line, FrameLayout.LayoutParams(-1, ui.dp(3)))
             addView(soon, FrameLayout.LayoutParams(-2, ui.dp(36), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { setMargins(ui.dp(16), 0, ui.dp(16), ui.dp(12)) })
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, if (prefs.on("layout.cards")) ui.dp(14).toFloat() else 0f)
-            }
-            clipToOutline = true
+            card()
         }
+        beyond = ui.text("", 16f, p.muted, 0).apply { gravity = Gravity.CENTER; setPadding(ui.dp(24), 0, ui.dp(24), 0); setBackgroundColor(p.ground); card() }
+        deck.addView(beyond, Deck.Slot(0)); deck.addView(top, Deck.Slot(0)); deck.addView(divider(), Deck.Slot(3))
+        card = FrameLayout(this).apply { addView(deck, ui.fill()) }
         backButton = ui.icon(R.drawable.ic_back, "Back") { page?.back() }
         warn = ui.text("Not secure", 14f, p.unsafe, medium = true).apply { setPadding(0, 0, ui.dp(8), 0) }
+        veil = ui.text("Private", 14f, p.muted, medium = true).apply { setPadding(0, 0, ui.dp(8), 0) }
         // Long names lose their beginning: the end is what says whose site it is.
         name = ui.text("", 15f).apply { ellipsize = android.text.TextUtils.TruncateAt.START }
-        pill = ui.row(warn, name).apply {
+        pill = ui.row(veil, warn, name).apply {
             gravity = Gravity.CENTER; setPadding(ui.dp(16), 0, ui.dp(16), 0)
             ui.touch(this, 22, ui.round(p.ground, 22, p.hairline)); accessibilityDelegate = ui.asButton
             setOnClickListener { AddressPanel(this@MainActivity).show() }
+            setOnTouchListener(swipes())
         }
         count = ui.text("1", 13f, p.ink, medium = true).apply { gravity = Gravity.CENTER; background = ui.round(Color.TRANSPARENT, 7, p.ink) }
         val tabsButton = FrameLayout(this).apply {
@@ -265,9 +287,85 @@ class MainActivity : Activity() {
     fun shape() {
         val gap = if (prefs.on("layout.cards")) ui.dp(8) else 0
         (card.layoutParams as LinearLayout.LayoutParams).setMargins(gap, gap, gap, 0)
-        card.invalidateOutline(); card.requestLayout()
+        card.requestLayout()
+        for (v in pages.values.map { it.view } + top + beyond) v.invalidateOutline()
         overKind = ""
         changed()
+    }
+
+    /** Rounded like a card, if cards are wanted. */
+    private fun View.card() {
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, if (prefs.on("layout.cards")) ui.dp(14).toFloat() else 0f)
+        }
+        clipToOutline = true
+    }
+
+    /** The handle between two pages. Pulled to an edge, it leaves the larger one alone; two taps make them even. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun divider() = object : View(this) {
+        private val ink = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = ui.p.faint }
+        /** A short bar in the middle of what the finger can reach. */
+        override fun onDraw(c: android.graphics.Canvas) {
+            val x = width / 2f; val y = height / 2f; val long = ui.dp(18).toFloat(); val thin = ui.dp(2).toFloat()
+            if (deck.across) c.drawRoundRect(x - thin, y - long, x + thin, y + long, thin, thin, ink) else c.drawRoundRect(x - long, y - thin, x + long, y + thin, thin, thin, ink)
+        }
+    }.apply {
+        contentDescription = "Divider between the two pages"
+        accessibilityDelegate = ui.asButton
+        setOnClickListener { tabs.ratio = 0.5f; deck.ratio = 0.5f; deck.requestLayout(); saveTabs() }
+        var from = 0f; var moved = false; var tapped = 0L
+        setOnTouchListener { v, e ->
+            val all = IntArray(2).also(deck::getLocationOnScreen)
+            val at = if (deck.across) (e.rawX - all[0]) / deck.width else (e.rawY - all[1]) / deck.height
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { from = at; moved = false }
+                MotionEvent.ACTION_MOVE -> if (moved || Math.abs(at - from) > 0.02f) { moved = true; tabs.ratio = at; deck.ratio = tabs.ratio; deck.requestLayout() }
+                MotionEvent.ACTION_UP -> when {
+                    !moved -> { if (e.eventTime - tapped < 400) v.performClick(); tapped = e.eventTime }
+                    at < 0.1f || at > 0.9f -> { val (a, b) = tabs.pair ?: return@setOnTouchListener true; activate(if (at < 0.1f) b else a); unsplit() }
+                    else -> saveTabs()
+                }
+            }
+            true
+        }
+    }
+
+    /** Along the pill to the tab before or after, up from it to the list of them. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun swipes(): View.OnTouchListener {
+        var x = 0f; var y = 0f
+        return View.OnTouchListener { v, e ->
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) { x = e.rawX; y = e.rawY }
+            val dx = e.rawX - x; val dy = e.rawY - y; val far = ui.dp(36)
+            val up = -dy > far && -dy > Math.abs(dx)
+            if (e.actionMasked != MotionEvent.ACTION_UP || !up && (Math.abs(dx) < far || Math.abs(dx) < Math.abs(dy))) return@OnTouchListener false
+            MotionEvent.obtain(e).let { it.action = MotionEvent.ACTION_CANCEL; v.onTouchEvent(it); it.recycle() }
+            if (up) TabsPanel(this).show() else tabs.beyond(if (dx < 0) 1 else -1)?.let { activate(it.id) }
+            true
+        }
+    }
+
+    /** While a page is typed into it has the room of both. */
+    private var solo = false
+
+    /** A finger on the page beside puts that one in front, and then does what it came to do. */
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        val mate = tabs.mate
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && mate != null && !dead && panel == null && full == null && !solo) {
+            val at = IntArray(2).also(deck::getLocationOnScreen)
+            if (deck.at(e.rawX - at[0], e.rawY - at[1]) == other()) activate(mate.id)
+        }
+        return super.dispatchTouchEvent(e)
+    }
+
+    private fun mine() = if (tabs.mate == null) 0 else if (tabs.pair?.first == tabs.active) 1 else 2
+    private fun other() = 3 - mine()
+
+    /** A private page stays out of the pictures Android takes for its list of apps. */
+    private fun veil() {
+        val on = front?.secret == true || tabs.mate?.secret == true || panel?.tag in listOf("tabs", "pick") && tabs.all.any { it.secret }
+        window.setFlags(if (on) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     /** What the phone's own bars and keyboard take, for the window and the panel over it. */
@@ -292,6 +390,9 @@ class MainActivity : Activity() {
         for (n in 0 until bar.childCount) bar.getChildAt(n).let { if (it !== pill) it.visibility = if (slim) View.GONE else View.VISIBLE }
         val tall = ui.dp(if (slim) 30 else 44)
         if (pill.layoutParams.height != tall) { pill.layoutParams.height = tall; pill.requestLayout() }
+        // Two pages above each other leave too little for one that is typed into.
+        val alone = slim && !deck.across
+        if (alone != solo) { solo = alone; changed() }
     }
 
     @Suppress("DEPRECATION")
@@ -317,6 +418,8 @@ class MainActivity : Activity() {
         val problem = page?.problem
         val url = problem?.url ?: tab.url
         val pending = page?.pending
+        veil()
+        veil.visibility = if (tab.secret) View.VISIBLE else View.GONE
         val shown = Address.shown(url)
         // The page in the card keeps its own name until another one really is there; what is on its way is named on its own.
         val coming = pending?.let { "Opening ${Address.tail(Address.host(it))}\u2026" }
@@ -330,7 +433,7 @@ class MainActivity : Activity() {
         soon.visibility = if (coming != null && url.isNotEmpty()) View.VISIBLE else View.GONE
         name.setTextColor(if (url.isEmpty()) ui.p.muted else ui.p.ink)
         warn.visibility = if (shown.insecure) View.VISIBLE else View.GONE
-        pill.contentDescription = "Address: " + (if (warn.visibility == View.VISIBLE) "not secure, " else "") + words
+        pill.contentDescription = "Address: " + (if (tab.secret) "private, " else "") + (if (warn.visibility == View.VISIBLE) "not secure, " else "") + words
         count.text = if (tabs.all.size > 99) ":)" else tabs.all.size.toString()
         (count.parent as View).contentDescription = "Tabs, ${tabs.all.size} open"
         val canBack = page != null && (page.view.canGoBack() || problem != null || pending != null)
@@ -341,12 +444,7 @@ class MainActivity : Activity() {
         line.visibility = if (prefs.on("fold.loadingLine") && progress < 100) View.VISIBLE else View.GONE
         line.scaleX = maxOf(progress, 5) / 100f
 
-        val kind = when {
-            tab.id in stuck -> "stuck"
-            problem != null -> "problem ${problem.url} ${problem.certificate}"
-            tab.url.isEmpty() && (page == null || page.pending == null) -> "blank"
-            else -> "page"
-        }
+        val kind = kind(tab)
         if (kind != overKind) {
             overKind = kind
             over.removeAllViews()
@@ -361,8 +459,36 @@ class MainActivity : Activity() {
             // The blank tab has the same field in its middle.
             pill.visibility = if (kind == "blank") View.INVISIBLE else View.VISIBLE
         }
-        for ((id, p) in pages) p.view.visibility = if (id == tab.id && kind == "page") View.VISIBLE else View.INVISIBLE
+        val mate = tabs.mate?.takeIf { !solo }
+        val beside = mate?.let(::kind)
+        deck.split = mate != null
+        deck.across = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        deck.ratio = tabs.ratio
+        val here = if (mate == null) 0 else mine()
+        for ((id, p) in pages) {
+            // Keys go to the page in front alone.
+            p.view.isFocusable = id == tab.id; p.view.isFocusableInTouchMode = id == tab.id
+            deck.slot(p.view, if (id == tab.id) here else if (id == mate?.id) other() else 0)
+            p.view.visibility = if (id == tab.id && kind == "page" || id == mate?.id && beside == "page") View.VISIBLE else View.INVISIBLE
+        }
+        deck.slot(top, here)
+        top.foreground = if (mate == null) null else android.graphics.drawable.GradientDrawable().apply { cornerRadius = if (prefs.on("layout.cards")) ui.dp(14).toFloat() else 0f; setStroke(ui.dp(2), ui.p.line) }
+        if (mate != null) deck.slot(beyond, other())
+        beyond.visibility = if (beside == null || beside == "page") View.GONE else View.VISIBLE
+        if (beside != null) beyond.text = if (beside == "blank") "Tap to choose a page" else "This page didn't open. Tap to see why."
+        deck.requestLayout()
         (panel?.getTag(R.id.refresh) as? Runnable)?.run()
+    }
+
+    private fun kind(tab: Tab): String {
+        val page = pages[tab.id]
+        val problem = page?.problem
+        return when {
+            tab.id in stuck -> "stuck"
+            problem != null -> "problem ${problem.url} ${problem.certificate}"
+            tab.url.isEmpty() && (page == null || page.pending == null) -> "blank"
+            else -> "page"
+        }
     }
 
     private fun home() {
@@ -394,12 +520,14 @@ class MainActivity : Activity() {
         panelBack = back
         root.getChildAt(0).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         root.addView(view, ui.fill())
+        veil()
         if (!prefs.on("motion.instant")) { view.alpha = 0f; view.animate().alpha(1f).setDuration(120).start() }
     }
 
     fun closePanel() {
         val old = panel ?: return
         panel = null; panelBack = null
+        veil()
         keyboard(old, false)
         root.getChildAt(0).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         if (prefs.on("motion.instant")) root.removeView(old) else old.animate().alpha(0f).setDuration(90).withEndAction { root.removeView(old) }.start()
@@ -415,32 +543,29 @@ class MainActivity : Activity() {
     // ---------- Tabs ----------
 
     /** A new blank tab, not yet in front. */
-    private fun blank() = tabs.add(prefs.text("tabs.newPlace"), now = now())
+    private fun blank(secret: Boolean = false) = tabs.add(prefs.text("tabs.newPlace"), now = now(), secret = secret)
 
     private fun untouched(t: Tab) = t.url.isEmpty() && t.wanted.isEmpty() && !t.pinned && pages[t.id] == null
 
-    fun newTab() {
+    fun newTab(secret: Boolean = false) {
         closePanel()
-        if (front?.let(::untouched) != true) activate(blank().id)
+        if (front?.let { untouched(it) && it.secret == secret } != true) activate(blank(secret).id)
         AddressPanel(this).show()
     }
 
     fun activate(id: Int) {
         if (id != tabs.active || panel == null) { if (full != null) leaveFullScreen(); endTool() }
-        val old = page
         if (id != tabs.active) asks.hush()
         if (!tabs.activate(id, now())) return
-        val tab = front!!
-        if (old != null && old !== pages[id]) old.view.onPause()
-        if ((tab.url.isNotEmpty() || tab.wanted.isNotEmpty()) && pages[id] == null && id !in stuck) wake(tab)
-        page?.view?.onResume()
+        for (tab in listOfNotNull(front, tabs.mate)) if ((tab.url.isNotEmpty() || tab.wanted.isNotEmpty()) && pages[tab.id] == null && tab.id !in stuck) wake(tab)
+        rouse()
         saveTabs()
         rest(6)
         changed()
     }
 
     private fun make(tab: Tab) = Page(this, tab).also { pages[tab.id] = it; place(it) }
-    private fun place(p: Page) { p.view.visibility = View.INVISIBLE; stage.addView(p.view, ui.fill()) }
+    private fun place(p: Page) { p.view.visibility = View.INVISIBLE; p.view.card(); deck.addView(p.view, 0, Deck.Slot(0)) }
 
     private fun wake(tab: Tab) {
         val p = make(tab)
@@ -459,16 +584,66 @@ class MainActivity : Activity() {
     }
 
     fun openBehind(from: Page, url: String) {
-        val tab = tabs.add(prefs.text("tabs.newPlace"), now = now())
+        val tab = blank(from.tab.secret)
         tab.opener = from.tab.id
         make(tab).apply { open(url) }
         say("Opened in a new tab")
         saveTabs(); changed()
     }
 
+    // ---------- Two pages at once ----------
+
+    /** Shows another tab beside the one in front. */
+    fun beside(id: Int) {
+        if (!tabs.split(tabs.active, id)) return
+        activate(tabs.active)
+    }
+
+    fun chooseBeside() { if (tabs.all.size > 1) TabsPanel(this, true).show() else besideNew() }
+
+    fun besideNew() {
+        val first = tabs.active
+        val tab = blank(front?.secret == true)
+        tabs.split(first, tab.id)
+        activate(tab.id)
+        AddressPanel(this).show()
+    }
+
+    private fun openBeside(from: Page, url: String) {
+        val tab = blank(from.tab.secret)
+        tab.opener = from.tab.id
+        make(tab).open(url)
+        beside(tab.id)
+    }
+
+    fun swap() { tabs.swap(); saveTabs(); changed() }
+
+    fun unsplit() {
+        tabs.mate?.used = now()
+        tabs.unsplit()
+        rouse()
+        saveTabs(); changed()
+    }
+
+    // ---------- Private tabs ----------
+
+    /** With the last private tab goes what its sites kept. */
+    private fun forget() { if (tabs.all.none { it.secret }) Drift.forget() }
+
+    fun closeSecrets() {
+        val front = tabs.front
+        for (t in tabs.all.filter { it.secret && it != front }) closeTab(t.id)
+        if (front?.secret == true) closeTab(front.id)
+    }
+
+    fun closeOthers(id: Int) {
+        for (t in tabs.all.filter { it.id != id && !it.pinned && it.id != tabs.active }) closeTab(t.id)
+        front?.let { if (it.id != id && !it.pinned) closeTab(it.id) }
+    }
+
     /** A window a page opened after a tap. It is nobody's page yet, and says so. */
     fun popup(from: Page): Page {
-        val tab = tabs.add("next", "about:blank", now = now())
+        val tab = tabs.add("next", "about:blank", now = now(), secret = from.tab.secret)
         tab.opener = from.tab.id
         val page = make(tab)
         // The engine is still busy with the page that asked.
@@ -479,6 +654,7 @@ class MainActivity : Activity() {
     fun closeTab(id: Int) {
         val next = tabs.close(id, prefs.on("tabs.closeGoesBack"))
         drop(id)
+        forget()
         if (next == null) activate(blank().id) else if (next.id != tabs.active) activate(next.id)
         saveTabs(); changed()
     }
@@ -501,9 +677,9 @@ class MainActivity : Activity() {
     /** Puts pages away until so many are left: the longest unseen first, never one that is busy or tied to another. */
     private fun rest(keep: Int) {
         val tied = tabs.all.filter { it.id in pages && it.opener in pages }.flatMap { listOf(it.id, it.opener) }.toSet()
-        val old = pages.values.filter { it.tab.id != tabs.active && it.tab.id !in tied && it.pending == null }.sortedBy { it.tab.used }
+        val old = pages.values.filter { it.tab.id != tabs.active && it !in shown() && it.tab.id !in tied && it.pending == null }.sortedBy { it.tab.used }
         for (p in old.take(maxOf(0, pages.size - keep))) p.eval(Scripts.BUSY) { answer ->
-            if (answer != "idle" || pages[p.tab.id] !== p || p.tab.id == tabs.active) return@eval
+            if (answer != "idle" || pages[p.tab.id] !== p || p in shown()) return@eval
             Bundle().let { if (p.view.saveState(it) != null) resting[p.tab.id] = it }
             pages.remove(p.tab.id)
             p.close()
@@ -525,8 +701,8 @@ class MainActivity : Activity() {
         val id = p.tab.id
         pages -= id
         p.close()
-        if (id != tabs.active) return
-        endTool()
+        if (id != tabs.active && id != tabs.mate?.id) return
+        if (id == tabs.active) endTool()
         val again = now() - (crashes[id] ?: 0) < 15_000
         crashes[id] = now()
         if (again) stuck += id
@@ -574,7 +750,9 @@ class MainActivity : Activity() {
     fun held(p: Page, link: String, image: String) {
         if (!isFront(p)) return
         val rows = ArrayList<Pair<String, () -> Unit>>()
-        if (Address.isWeb(link)) { rows += "Open in new tab" to { openBehind(p, link) }; rows += "Share link" to { share(link) } }
+        if (Address.isWeb(link)) { rows += "Open in new tab" to { openBehind(p, link) }; rows += "Open in split view" to { openBeside(p, link) }
+            if (Drift.canHide && !p.tab.secret) rows += "Open in private tab" to { activate(blank(true).id); open(link) }
+            rows += "Share link" to { share(link) } }
         if (Address.isWeb(image)) rows += "Save picture" to { download(p, image, p.view.settings.userAgentString, null, null, Address.origin(image) == Address.origin(p.tab.url)) }
         if (rows.isEmpty()) return
         android.app.AlertDialog.Builder(this).setTitle((if (Address.isWeb(link)) link else image).take(200)).setItems(rows.map { it.first }.toTypedArray()) { _, i -> rows[i].second() }.show()
@@ -597,7 +775,7 @@ class MainActivity : Activity() {
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 if (!type.isNullOrEmpty()) request.setMimeType(type)
                 if (!agent.isNullOrEmpty()) request.addRequestHeader("User-Agent", agent)
-                if (known) CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+                if (known) p.cookies.getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
                 getSystemService(DownloadManager::class.java).enqueue(request)
                 say("Saving $file")
             } catch (_: Exception) { say("The file couldn't be saved") }
@@ -617,12 +795,54 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         if (request == ROLE) return changed()
+        if (request == IMPORT || request == EXPORT) return data?.data?.takeIf { result == RESULT_OK && it.scheme == "content" }?.let { marksFile(it, request == IMPORT) } ?: Unit
         if (request != FILES) return
         val clip = data?.clipData
         val picked = if (result != RESULT_OK || data == null) emptyList() else if (clip != null) (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri } else listOfNotNull(data.data)
         // Only what another app hands over; never a path, which could lead to Drift's own files.
         files?.onReceiveValue(picked.filter { it.scheme == "content" }.toTypedArray().ifEmpty { null })
         files = null
+    }
+
+    // ---------- Bookmarks, printing and the home screen ----------
+
+    fun bookmark(tab: Tab) {
+        if (store.marked(tab.url)) { store.unmark(tab.url); say("Bookmark removed") } else { store.mark(tab.url, tab.title); say("Bookmarked") }
+    }
+
+    fun importMarks() = pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("text/html"), IMPORT)
+    fun exportMarks() = if (store.marks().isEmpty()) say("There are no bookmarks to save") else pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/html").putExtra(Intent.EXTRA_TITLE, "Drift bookmarks.html"), EXPORT)
+    @Suppress("DEPRECATION")
+    private fun pickFile(i: Intent, code: Int) = try { startActivityForResult(i.addCategory(Intent.CATEGORY_OPENABLE), code) } catch (_: ActivityNotFoundException) { say("No app on this phone picks files") }
+
+    private fun marksFile(at: Uri, take: Boolean) {
+        try {
+            if (take) {
+                val bytes = java.io.ByteArrayOutputStream()
+                contentResolver.openInputStream(at)!!.use { s -> val part = ByteArray(65536); while (bytes.size() < 16_000_000) { val n = s.read(part); if (n < 0) break; bytes.write(part, 0, n) } }
+                val n = store.importMarks(bytes.toString("UTF-8"))
+                say(if (n == 0) "No new bookmarks in that file" else if (n == 1) "1 bookmark added" else "$n bookmarks added")
+            } else {
+                contentResolver.openOutputStream(at, "wt")!!.use { it.write(store.exportMarks().toByteArray()) }
+                say("Bookmarks saved")
+            }
+        } catch (_: Exception) { say("That file couldn't be " + if (take) "read" else "written") }
+    }
+
+    fun print() {
+        val p = page ?: return
+        val name = p.tab.title.ifEmpty { Address.host(p.tab.url) }
+        try { getSystemService(android.print.PrintManager::class.java).print(name, p.view.createPrintDocumentAdapter(name), null) } catch (_: RuntimeException) { say("This phone can't print") }
+    }
+
+    val canPlace get() = getSystemService(android.content.pm.ShortcutManager::class.java)?.isRequestPinShortcutSupported == true
+    fun place() {
+        val tab = front ?: return
+        if (tab.url.length > 4000) return say("That address is too long")
+        val icon = page?.icon?.let { android.graphics.drawable.Icon.createWithBitmap(it) } ?: android.graphics.drawable.Icon.createWithResource(this, R.mipmap.ic_launcher)
+        val shortcut = android.content.pm.ShortcutInfo.Builder(this, tab.url).setShortLabel(tab.title.ifEmpty { Address.host(tab.url) }.take(40)).setIcon(icon)
+            .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(tab.url), this, MainActivity::class.java)).build()
+        getSystemService(android.content.pm.ShortcutManager::class.java).requestPinShortcut(shortcut, null)
     }
 
     override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) { if (request == PERMISSIONS) asks.answered() }
@@ -746,7 +966,7 @@ class MainActivity : Activity() {
             contentDescription = "Tap what you want gone"
             setOnTouchListener { v, e -> if (e.action == MotionEvent.ACTION_UP) { x = e.x / v.width; y = e.y / v.height; up = 0; mark(); v.performClick() }; true }
         }
-        card.addView(glass, ui.fill())
+        top.addView(glass, ui.fill())
         val row = ui.row(words, ui.button("Wider") { if (selector.isNotEmpty()) { up++; mark() } }, View(this), ui.button("Hide", true) {
             if (selector.isNotEmpty()) {
                 val it = selector
@@ -760,7 +980,7 @@ class MainActivity : Activity() {
         words.layoutParams = ui.rest()
         row.getChildAt(2).layoutParams = LinearLayout.LayoutParams(ui.dp(8), 1)
         row.setPadding(ui.dp(16), ui.dp(4), ui.dp(6), ui.dp(4))
-        tool(row) { card.removeView(glass); p.eval(Scripts.UNPICK) }
+        tool(row) { top.removeView(glass); p.eval(Scripts.UNPICK) }
     }
 
     fun hiddenHere() = Address.origin(front?.url.orEmpty())?.let { store.hidden(it).size } ?: 0
@@ -830,6 +1050,8 @@ class MainActivity : Activity() {
         if (!dead && event.isCtrlPressed && event.repeatCount == 0) when (code) {
             KeyEvent.KEYCODE_L -> { AddressPanel(this).show(); return true }
             KeyEvent.KEYCODE_T -> { if (event.isShiftPressed) reopen() else newTab(); return true }
+            KeyEvent.KEYCODE_N -> if (event.isShiftPressed && Drift.canHide) { newTab(true); return true }
+            KeyEvent.KEYCODE_D -> front?.takeIf { Address.isWeb(it.url) }?.let { bookmark(it); return true }
             KeyEvent.KEYCODE_W -> { closeTab(tabs.active); return true }
             KeyEvent.KEYCODE_F -> { find(); return true }
             KeyEvent.KEYCODE_R -> { page?.reload(); return true }
@@ -838,5 +1060,5 @@ class MainActivity : Activity() {
     }
 
     /** Addresses longer than this don't fit in what Android carries from app to app. */
-    companion object { const val LONGEST = 100_000; const val FILES = 1; const val PERMISSIONS = 2; const val ROLE = 3 }
+    companion object { const val LONGEST = 100_000; const val FILES = 1; const val PERMISSIONS = 2; const val ROLE = 3; const val IMPORT = 4; const val EXPORT = 5 }
 }

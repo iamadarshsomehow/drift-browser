@@ -1,4 +1,4 @@
-//! Asks the search engine for suggestions on a thread of its own: no cookies, no redirects, no waiting around.
+//! Asks the search engine for suggestions on a thread of its own: no cookies, no redirects, and no long waits. The first answer of a slow connection may take two seconds.
 
 use crate::address;
 use std::{ffi::c_void, ptr, sync::mpsc::*, time::Duration};
@@ -23,7 +23,7 @@ pub fn start(done: impl Fn(String, Vec<String>) + Send + 'static) -> Sender<(Str
     let (tx, rx) = channel::<(String, String)>();
     std::thread::spawn(move || {
         let Some(session) = handle(unsafe { WinHttpOpen(w!("Mozilla/5.0"), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, PCWSTR::null(), PCWSTR::null(), 0) }) else { return };
-        _ = unsafe { WinHttpSetTimeouts(session.0, 800, 800, 800, 800) };
+        _ = unsafe { WinHttpSetTimeouts(session.0, 2500, 2500, 2500, 2500) };
         while let Ok(mut ask) = rx.recv() {
             // Only the last of several quick questions is worth asking.
             loop {

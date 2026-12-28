@@ -23,6 +23,9 @@ $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH;$env:USERPROFILE\.cargo\w64de
 foreach ($tool in 'cargo', 'dlltool', 'windres') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool was not found. See the top of this script for what is needed." }
 }
+# The compiler writes the paths of its sources into the program, and with them the name of whoever built it. These flags take the
+# place of the ones in .cargo\config.toml, so the first repeats that.
+$env:CARGO_ENCODED_RUSTFLAGS = "-Clink-self-contained=yes$([char]0x1f)--remap-path-prefix=$env:USERPROFILE=~"
 Push-Location $root
 try {
     # Cargo writes progress to stderr, which Windows PowerShell would otherwise treat as a failure.
@@ -35,6 +38,10 @@ try {
     $ErrorActionPreference = 'Stop'; Pop-Location
 }
 
+$built = Join-Path $meta.target_directory 'release\drift.exe'
+$inside = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($built))
+if ($inside.IndexOf($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw 'The program contains the path of your user folder' }
+
 $loader = Join-Path (Split-Path ($meta.packages | Where-Object name -eq 'webview2-com-sys').manifest_path) 'x64\WebView2Loader.dll'
 $sig = Get-AuthenticodeSignature $loader
 if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') { throw "$loader is not signed by Microsoft" }
@@ -42,7 +49,7 @@ if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Mi
 $dist = Join-Path $root 'dist'
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory $dist | Out-Null
-Copy-Item (Join-Path $meta.target_directory 'release\drift.exe'), $loader $dist
+Copy-Item $built, $loader $dist
 Expand-Archive $zip (Join-Path $dist 'ublock')   # unmodified; its GPL-3.0 licence is ublock\LICENSE.txt
 Copy-Item $notices[0] "$dist\LICENSE.txt"
 Copy-Item $notices[1] $dist

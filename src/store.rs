@@ -1,8 +1,10 @@
 //! What Drift remembers: open tabs, history, site icons, hidden elements and zoom.
 //! The files keep the first version's formats, so its tabs and history carry over.
+// Linux has no bookmarks yet.
+#![cfg_attr(target_os = "linux", allow(dead_code))]
 
 use crate::address;
-use serde::de::DeserializeOwned;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::{
     collections::HashMap,
     fs,
@@ -130,6 +132,8 @@ pub struct SavedTab {
     pub active: bool,
     /// When it was last looked at, in seconds.
     pub seen: u64,
+    /// The workspace it is in, 1 to 9.
+    pub space: u8,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -138,6 +142,8 @@ pub struct Session {
     pub window: Option<([i32; 4], bool)>,
     pub folded: bool,
     pub tabs: Vec<SavedTab>,
+    /// Pages shown together, as JSON. They name tabs by their place in `tabs`.
+    pub tiles: Vec<String>,
 }
 
 impl Session {
@@ -151,12 +157,14 @@ impl Session {
                     s.window = <[i32; 4]>::try_from(n).ok().filter(|r| r[2] > 200 && r[3] > 150).map(|r| (r, p[5] == "1"));
                 }
                 "folded" if p.len() == 2 => s.folded = p[1] == "1",
+                "tiles" if p.len() == 2 => s.tiles.push(p[1].into()),
                 "tab" | "active" if p.len() >= 3 && address::is_web(p[1]) => s.tabs.push(SavedTab {
                     url: p[1].into(),
                     title: p[2].into(),
                     pinned: p.get(3) == Some(&"pin"),
                     active: p[0] == "active",
                     seen: p.get(4).and_then(|v| v.parse().ok()).unwrap_or_else(now),
+                    space: p.get(5).and_then(|v| v.parse().ok()).filter(|n| (1..=9).contains(n)).unwrap_or(1),
                 }),
                 _ => {}
             }
@@ -171,7 +179,10 @@ impl Session {
         }
         out += &format!("folded\t{}\n", self.folded as u8);
         for t in self.tabs.iter().filter(|t| address::is_web(&t.url)) {
-            out += &format!("{}\t{}\t{}\t{}\t{}\n", if t.active { "active" } else { "tab" }, t.url, clean(&t.title), if t.pinned { "pin" } else { "" }, t.seen);
+            out += &format!("{}\t{}\t{}\t{}\t{}\t{}\n", if t.active { "active" } else { "tab" }, t.url, clean(&t.title), if t.pinned { "pin" } else { "" }, t.seen, t.space);
+        }
+        for t in &self.tiles {
+            out += &format!("tiles\t{}\n", clean(t));
         }
         out
     }
@@ -205,6 +216,13 @@ pub struct Store {
     history_dirty: bool,
     pub hidden: HashMap<String, Vec<String>>,
     pub zoom: HashMap<String, f64>,
+    pub bookmarks: Vec<Bookmark>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bookmark {
+    pub url: String,
+    pub title: String,
 }
 
 impl Store {
@@ -213,6 +231,7 @@ impl Store {
         Self {
             hidden: read_json(&folder.join("hidden.json")).unwrap_or_default(),
             zoom: read_json::<HashMap<String, f64>>(&folder.join("zoom.json")).unwrap_or_default().into_iter().filter(|(_, z)| (0.25..=5.0).contains(z)).collect(),
+            bookmarks: read_json::<Vec<Bookmark>>(&folder.join("bookmarks.json")).unwrap_or_default().into_iter().filter(|b| address::is_web(&b.url)).collect(),
             folder,
             saver,
             history,
@@ -238,6 +257,50 @@ impl Store {
 
     pub fn save_zoom(&self) {
         self.saver.write(self.folder.join("zoom.json"), serde_json::to_vec(&self.zoom).unwrap_or_default());
+    }
+
+    pub fn save_bookmarks(&self) {
+        self.saver.write(self.folder.join("bookmarks.json"), serde_json::to_vec_pretty(&self.bookmarks).unwrap_or_default());
+    }
+
+    pub fn bookmarked(&self, url: &str) -> bool {
+        self.bookmarks.iter().any(|b| b.url == url)
+    }
+
+    /// Keeps an address, or lets it go again. Returns whether it is kept now.
+    pub fn bookmark(&mut self, url: &str, title: &str) -> bool {
+        let had = self.bookmarked(url);
+        self.bookmarks.retain(|b| b.url != url);
+        if !had && address::is_web(url) {
+            self.bookmarks.push(Bookmark { url: url.into(), title: clean(title) });
+        }
+        self.save_bookmarks();
+        !had
+    }
+
+    /// The newest first.
+    pub fn marks(&self, query: &str, most: usize) -> Vec<&Bookmark> {
+        self.bookmarks.iter().rev().filter(|b| matches(query, &b.title, &b.url)).take(most).collect()
+    }
+
+    /// Takes in a bookmarks file any browser writes. Returns how many were new.
+    pub fn import(&mut self, html: &str) -> usize {
+        let before = self.bookmarks.len();
+        let mut known: std::collections::HashSet<String> = self.bookmarks.iter().map(|b| b.url.clone()).collect();
+        for (url, title) in links(html) {
+            if address::is_web(&url) && url.len() < 4000 && self.bookmarks.len() < 20_000 && known.insert(url.clone()) {
+                self.bookmarks.push(Bookmark { url, title: clean(&title) });
+            }
+        }
+        self.save_bookmarks();
+        self.bookmarks.len() - before
+    }
+
+    /// The bookmarks as a file any browser takes in.
+    pub fn export(&self) -> String {
+        let safe = |s: &str| s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+        let rows: String = self.bookmarks.iter().map(|b| format!("    <DT><A HREF=\"{}\">{}</A>\n", safe(&b.url), safe(&b.title))).collect();
+        format!("<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n{rows}</DL><p>\n")
     }
 
     /// Counts a visit, or only gives a page already known its new title.
@@ -302,6 +365,47 @@ impl Store {
     }
 }
 
+/// The links of a bookmarks file: every `<A HREF="...">name</A>`.
+fn links(html: &str) -> Vec<(String, String)> {
+    let plain = |s: &str| s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&");
+    let lower = html.to_ascii_lowercase();
+    let (mut found, mut at) = (vec![], 0);
+    while let Some(start) = lower[at..].find("<a ").map(|i| at + i) {
+        let Some(open) = lower[start..].find('>').map(|i| start + i) else { break };
+        let end = lower[open..].find("</a>").map_or(html.len(), |i| open + i);
+        if let Some(from) = lower[start..open].find("href=\"").map(|i| start + i + 6) {
+            if let Some(to) = lower[from..open].find('"').map(|i| from + i) {
+                found.push((plain(&html[from..to]), plain(html[open + 1..end].trim())));
+            }
+        }
+        at = end;
+    }
+    found
+}
+
+/// Bytes from their base64 text, as the engine hands over pictures.
+#[cfg(windows)]
+pub fn from_base64(text: &str) -> Vec<u8> {
+    let (mut out, mut held, mut bits) = (Vec::with_capacity(text.len() * 3 / 4), 0u32, 0);
+    for c in text.bytes() {
+        let n = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => continue,
+        };
+        held = held << 6 | n as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((held >> bits) as u8);
+        }
+    }
+    out
+}
+
 fn read_history(text: &str) -> Vec<Visit> {
     let mut all: Vec<Visit> = vec![];
     for line in text.lines() {
@@ -343,8 +447,8 @@ mod tests {
 
     #[test]
     fn session_round_trip() {
-        let tab = |url: &str, title: &str, pinned, active| SavedTab { url: url.into(), title: title.into(), pinned, active, seen: 5 };
-        let s = Session { window: Some(([1, -2, 900, 700], true)), folded: true, tabs: vec![tab("https://a.com/", "A", true, false), tab("https://b.com/", "B", false, true)] };
+        let tab = |url: &str, title: &str, pinned, active| SavedTab { url: url.into(), title: title.into(), pinned, active, seen: 5, space: 2 };
+        let s = Session { window: Some(([1, -2, 900, 700], true)), folded: true, tabs: vec![tab("https://a.com/", "A", true, false), tab("https://b.com/", "B", false, true)], tiles: vec!["{\"tree\":1}".into()] };
         assert_eq!(Session::read(&s.write()), s);
         let mut odd = s.clone();
         odd.tabs[0].title = "a\tb\nactive\thttps://evil.com\tx".into();
@@ -425,6 +529,28 @@ mod tests {
         assert_eq!(data_url(b"<svg>"), None);
         assert_eq!(data_url(b"\x89PNG\r\n\x1a\n").as_deref(), Some("data:image/png;base64,iVBORw0KGgo="));
         fs::remove_dir_all(&s.folder).unwrap();
+    }
+
+    #[test]
+    fn bookmarks() {
+        let mut s = store("marks");
+        assert!(s.bookmark("https://a.com/", "A & <b>") && s.bookmark("https://b.com/", "B") && !s.bookmark("https://b.com/", "B"));
+        let file = s.export();
+        assert!(file.contains("A &amp; &lt;b&gt;"));
+        s.bookmarks.clear();
+        assert_eq!(s.import(&file), 1);
+        assert_eq!(s.import("<DT><a add_date=1 href=\"https://c.com/?a=1&amp;b=2\" ICON=\"data:x\">C é</a><A HREF=\"javascript:x\">J</A><A HREF=\"https://a.com/\">again</A><a href=\"https://d.com/"), 1);
+        assert_eq!(s.marks("", 9).iter().map(|b| (b.url.as_str(), b.title.as_str())).collect::<Vec<_>>(), [("https://c.com/?a=1&b=2", "C é"), ("https://a.com/", "A & <b>")]);
+        s.saver.finish();
+        assert_eq!(Store::load(s.folder.clone(), Saver::default()).bookmarks, s.bookmarks);
+        fs::remove_dir_all(&s.folder).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pictures() {
+        assert_eq!(from_base64("iVBORw0KGgo="), b"\x89PNG\r\n\x1a\n");
+        assert_eq!(from_base64("YWI="), b"ab");
     }
 
     #[test]

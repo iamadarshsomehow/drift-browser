@@ -2277,7 +2277,7 @@ impl App {
             "fold": self.fold(), "side": self.side_now(), "fullscreen": self.is_full(), "dark": self.dark(), "tint": format!("#{:06x}", self.frame()),
             "card": {"x": c.x, "y": c.y, "w": c.w, "h": c.h, "r": self.radius()},
             "blank": t.blank(), "settings": self.settings,
-            "platform": {"version": env!("CARGO_PKG_VERSION"), "system": "The system", "engineName": "WebKitGTK", "engine": format!("{}.{}.{}", major_version(), minor_version(), micro_version()), "missing": ["float"]}
+            "platform": {"version": env!("CARGO_PKG_VERSION"), "system": "The system", "engineName": "WebKitGTK", "engine": format!("{}.{}.{}", major_version(), minor_version(), micro_version()), "missing": ["float", "beside"]}
         })
     }
 
@@ -2295,7 +2295,8 @@ impl App {
         Session {
             window: (w > 200 && h > 150).then_some(([0, 0, w, h], self.window.is_maximized())),
             folded: self.folded,
-            tabs: self.tabs.iter().map(|t| SavedTab { url: t.going().into(), title: if t.going() == t.url { t.title.clone() } else { String::new() }, pinned: t.pinned, active: t.id == self.active, seen: if t.id == self.active { store::now() } else { t.seen } }).collect(),
+            tabs: self.tabs.iter().map(|t| SavedTab { url: t.going().into(), title: if t.going() == t.url { t.title.clone() } else { String::new() }, pinned: t.pinned, active: t.id == self.active, seen: if t.id == self.active { store::now() } else { t.seen }, space: 1 }).collect(),
+            tiles: vec![],
         }
     }
 

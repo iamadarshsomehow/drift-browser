@@ -16,7 +16,7 @@ const Settings = (() => {
     // Groups
     browser: "E774", downloads: "E896", theme: "E793", window: "E737", tablook: "E8D2", motion: "E945", themes: "E8B9",
     newtabs: "E710", closing: "E711", memory: "E708", tabbar: "E8FD", search: "E721", video: "E786", pages: "E8A1", opening: "E751",
-    blocking: "EA18", clear: "E74D", shortcuts: "E765", mouse: "E962", updates: "E72C",
+    tiles: "E8A9", marks: "E728", blocking: "EA18", clear: "E74D", shortcuts: "E765", mouse: "E962", updates: "E72C",
     // Rows
     "quit.confirm": "E7E8", "downloads.folder": "E8B7", look: "E793", "tabs.layout": "E90C", "sidebar.hides": "E8A0",
     "fold.loadingLine": "E8E3", "layout.cards": "E737", "window.glass": "E8C8", "sidebar.roomy": "E8E9", glyph: "E8A9",
@@ -355,6 +355,11 @@ const Settings = (() => {
         v => { set("float.leave", v !== "never"); set("float.away", v === "tabsOrApps"); }, true);
       return { ...seg, node: el("div.stack.tight", {}, seg.node) };
     },
+    "tiles.style": (key, name) => choice(name, [["dwindle", "Dwindle"], ["master", "Main and stack"], ["columns", "Columns"], ["grid", "Grid"]], () => pref(key), v => set(key, v)),
+    "tiles.border": (key, name) => segmented(name, [["off", "Off"], ["line", "Line"], ["glow", "Glow"]], () => pref(key), v => set(key, v)),
+    "tiles.gap": (key, name) => slider(name, 32, " px", () => pref(key) ?? 8, v => set(key, v)),
+    "bookmarks.import": () => ({ node: pill("Choose a file…", () => post("action", { id: "bookmarks.import" })), update() {} }),
+    "bookmarks.export": () => ({ node: pill("Save…", () => post("action", { id: "bookmarks.export" })), update() {} }),
     pageZoom: (key, name) => steps(name, Array.from({ length: 51 }, (_, i) => (50 + i * 5) / 100), 1, v => Math.round(v * 100) + "%", () => pref(key) ?? 1, v => set(key, v)),
     "start.fresh": (key, name) => choice(name, [[false, "Continue where you left off"], [true, "Open a New Tab page"]], () => !!pref(key), v => set(key, v)),
     // Kept as "sites keep their sign-ins", which is the other way round.

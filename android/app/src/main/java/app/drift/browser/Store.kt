@@ -69,6 +69,49 @@ class Store(private val disk: Disk) {
 
     private fun bare(url: String) = url.removePrefix("https://").removePrefix("http://").removePrefix("www.")
 
+    // ---------- Bookmarks ----------
+
+    class Mark(val url: String, val title: String)
+
+    private val marks: ArrayList<Mark> = disk.load("bookmarks.json") { text ->
+        val list = JSONArray(text)
+        (0 until list.length()).mapNotNull { list.optJSONObject(it) }.filter { Address.isWeb(it.optString("url")) }.mapTo(ArrayList()) { Mark(it.getString("url"), it.optString("title")) }
+    } ?: ArrayList()
+
+    private fun saveMarks() { val now = marks.toList(); disk.save("bookmarks.json") { JSONArray().also { l -> now.forEach { l.put(JSONObject().put("url", it.url).put("title", it.title)) } }.toString() } }
+
+    fun marked(url: String) = marks.any { it.url == url }
+    /** Newest first; with words, those that have them all. */
+    fun marks(typed: String = ""): List<Mark> {
+        val words = typed.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return marks.reversed().filter { m -> val text = (m.url + " " + m.title).lowercase(); words.all { it in text } }
+    }
+    fun mark(url: String, title: String) { if (Address.isWeb(url) && !marked(url)) { marks += Mark(url, title); saveMarks() } }
+    fun unmark(url: String) { if (marks.removeAll { it.url == url }) saveMarks() }
+
+    /** Takes in the file every browser writes; how many were new. */
+    fun importMarks(html: String): Int {
+        val before = marks.size
+        val known = marks.mapTo(HashSet()) { it.url }
+        for (m in LINK.findAll(html)) {
+            val url = plain(m.groupValues[1])
+            if (marks.size < 20_000 && url.length < 4000 && Address.isWeb(url) && known.add(url)) marks += Mark(url, Address.clean(plain(m.groupValues[2].trim())))
+        }
+        if (marks.size > before) saveMarks()
+        return marks.size - before
+    }
+
+    fun exportMarks(): String {
+        fun safe(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+        return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>Bookmarks</TITLE>\n<H1>Bookmarks</H1>\n<DL><p>\n" +
+            marks.joinToString("") { "    <DT><A HREF=\"${safe(it.url)}\">${safe(it.title)}</A>\n" } + "</DL><p>\n"
+    }
+
+    private companion object {
+        val LINK = Regex("<a\\s[^>]*?href=\"([^\"]*)\"[^>]*>([^<]*)</a>", RegexOption.IGNORE_CASE)
+        fun plain(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+    }
+
     // ---------- Sites ----------
 
     private fun part(name: String) = sites.optJSONObject(name) ?: JSONObject().also { sites.put(name, it) }

@@ -175,13 +175,18 @@ pub fn main() -> Result<()> {
         let mut hash = std::hash::DefaultHasher::new();
         folder.to_string_lossy().to_lowercase().hash(&mut hash);
         let class = HSTRING::from(format!("Drift-{:016x}", hash.finish()));
-        let _alone = CreateMutexW(None, false, &class)?;
+        let alone = CreateMutexW(None, false, &class)?;
         if GetLastError() == ERROR_ALREADY_EXISTS {
-            if let Ok(first) = FindWindowW(&class, PCWSTR::null()) {
-                _ = AllowSetForegroundWindow(ASFW_ANY);
-                _ = PostMessageW(Some(first), WM_FORWARD, WPARAM(0), LPARAM(0));
+            // The first one may only be starting. One without a window for longer has saved everything and is
+            // held up by Windows on its way out, so it must not keep a new one from opening.
+            for _ in 0..30 {
+                if let Ok(first) = FindWindowW(&class, PCWSTR::null()) {
+                    _ = AllowSetForegroundWindow(ASFW_ANY);
+                    _ = PostMessageW(Some(first), WM_FORWARD, WPARAM(0), LPARAM(0));
+                    return Ok(());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
             }
-            return Ok(());
         }
 
         let instance = GetModuleHandleW(None)?;
@@ -209,6 +214,7 @@ pub fn main() -> Result<()> {
             _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+        _ = CloseHandle(alone);
     }
     Ok(())
 }

@@ -29,8 +29,8 @@ class Suggest(private val done: (String, List<String>) -> Unit) {
     private fun get(url: String): String? = try {
         val link = URL(url).openConnection() as HttpURLConnection
         try {
-            link.connectTimeout = 1500
-            link.readTimeout = 1500
+            link.connectTimeout = 2500
+            link.readTimeout = 2500
             link.instanceFollowRedirects = false
             link.useCaches = false
             link.setRequestProperty("User-Agent", "Mozilla/5.0")

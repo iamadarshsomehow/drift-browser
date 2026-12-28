@@ -8,6 +8,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Message
 import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.*
 import androidx.webkit.ScriptHandler
 import androidx.webkit.UserAgentMetadata
@@ -22,7 +24,12 @@ class Page(private val host: MainActivity, val tab: Tab) {
     /** A page that didn't open. `arrivals` counts the engine's own error page, which carries the same address. */
     class Problem(val url: String, val certificate: Boolean, val text: String) { var arrivals = 0 }
 
-    val view = WebView(host)
+    val view: WebView = object : WebView(host) {
+        override fun onCreateInputConnection(info: EditorInfo): InputConnection? =
+            super.onCreateInputConnection(info).also { if (tab.secret) info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
+    }
+    /** A private tab's cookies are its own. The engine wants to know before anything else is done with the view. */
+    val cookies: CookieManager = if (tab.secret) Drift.secret().let { WebViewCompat.setProfile(view, it.name); it.cookieManager } else CookieManager.getInstance()
     /** What the user asked for and hasn't got yet. */
     var pending: String? = null
         private set(to) { field = to; tab.wanted = to.orEmpty() }
@@ -83,7 +90,7 @@ class Page(private val host: MainActivity, val tab: Tab) {
 
     /** Everything that follows a setting. Scripts take hold at the next page. */
     fun settings() {
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, !host.prefs.on("sites.keep"))
+        cookies.setAcceptThirdPartyCookies(view, !host.prefs.on("sites.keep"))
         zoom()
         agent()
         scripts.forEach { it.remove() }
@@ -185,7 +192,7 @@ class Page(private val host: MainActivity, val tab: Tab) {
         if (problem == null) {
             if (!same) added = 0
             // A page that keeps changing its address may not push everything else out of the history.
-            if (!reload && (!same || ++added <= 20)) host.store.visit(at, System.currentTimeMillis())
+            if (!tab.secret && !reload && (!same || ++added <= 20)) host.store.visit(at, System.currentTimeMillis())
             // Without scripts at the start of a page, hidden things go a moment later.
             if (!SCRIPTS) hideNow()
         }
@@ -296,7 +303,7 @@ class Page(private val host: MainActivity, val tab: Tab) {
 
         override fun onReceivedTitle(view: WebView, title: String?) {
             tab.title = Address.clean(title.orEmpty()).takeIf { it != tab.url && problem == null }.orEmpty()
-            if (tab.title.isNotEmpty()) host.store.title(tab.url, tab.title)
+            if (tab.title.isNotEmpty() && !tab.secret) host.store.title(tab.url, tab.title)
             host.changed()
         }
 

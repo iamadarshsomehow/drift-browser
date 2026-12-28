@@ -165,6 +165,18 @@ def crash():
             ok("and loads when it is", until(lambda: count("/one") == n + 1, 10))
     ok("blocking is on again", a.state()["blocking"])
 
+def lingering():
+    """A Drift that Windows is slow to clear away still holds its mark, but has no window any more."""
+    a = Drift("lingering", ACTIVE("a"))
+    quiet(a)
+    name = class_of(a.h)
+    kernel = C.WinDLL("kernel32"); kernel.CreateMutexW.restype = C.c_void_p
+    a.close()
+    mark = kernel.CreateMutexW(None, False, name)
+    a.start()
+    ok("it doesn't keep Drift from opening", until(lambda: a.active()["title"] == "Page /a", 10))
+    kernel.CloseHandle(C.c_void_p(mark))
+
 def session():
     a = Drift("session", "blocking\t1\ntint\t2\nfolded\t0\n" + TAB("old", "pin") + ACTIVE("here") + "tab\tjavascript:alert(1)\tBad\t\n")
     ok("a first version's session loads", titles(a) == ["Page /old", "Page /here"] and a.tabs()[0]["pinned"], titles(a))
@@ -232,7 +244,7 @@ def tabs():
         if pick: a.ui.js(f"[...$('menu').querySelectorAll('button')].find(b=>b.innerText=={json.dumps(pick)}).click()"); time.sleep(.4)
         return shown.split("\n")
     shown = menu("Page /b", "Pin")
-    ok("the tab menu", [s for s in shown if s] == ["Pin", "Duplicate", "Copy address", "Close other tabs", "Close"], shown)
+    ok("the tab menu", [s for s in shown if s] == ["Pin", "Bookmark", "Duplicate", "Copy address", "Open beside this page", "Move to a new workspace", "Close other tabs", "Close"], shown)
     ok("pinning moves it to the front", order() == "bdca" and a.tabs()[0]["pinned"])
     menu("Page /d", "Duplicate")
     ok("duplicate", order() == "bddca", order())
@@ -384,4 +396,4 @@ def downloads():
     ok("a file is saved where Settings says", until(lambda: os.path.exists(a.data + "/files/file.bin")) and until(lambda: a.toast() == "Saved file.bin"))
     ok("and the tab shows the page it had", a.active()["url"] == L + "/one", a.active()["url"])
 
-run({f.__name__: f for f in (address, shortcuts, popups, ads, without_blocker, crash, session, hide, reading, tabs, truth, standing, column, layers, downloads)})
+run({f.__name__: f for f in (address, shortcuts, popups, ads, without_blocker, crash, session, lingering, hide, reading, tabs, truth, standing, column, layers, downloads)})

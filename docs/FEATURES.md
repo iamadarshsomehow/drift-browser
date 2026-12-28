@@ -1,6 +1,6 @@
 # Road map
 
-What Search for the Mac offers, and what could come to Drift. Drift 1.0 has about 47 of these settings on Windows.
+What Search for the Mac offers, and what could come to Drift. Drift 1.0 had about 47 of these settings on Windows. Version 2 added bookmarks, tiles, workspaces and private tabs.
 
 Every entry in Search 1.0.30's own settings index (304), sorted by what Windows allows. First pass, made from each entry's description; a few may move once built.
 
