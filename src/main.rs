@@ -6,7 +6,6 @@ mod keys;
 mod prefs;
 mod scripts;
 mod store;
-#[cfg(windows)]
 mod tiles;
 
 #[cfg(windows)]

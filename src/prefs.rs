@@ -95,7 +95,7 @@ pub const IMPLEMENTED: &[&str] = &[
 ];
 
 /// Those of them this system can't do: WebKitGTK has no floating video, and what is behind a window is the desktop's business.
-const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["window.glass", "window.glass.dark", "float.own", "tiles.auto", "tiles.style", "tiles.gap", "tiles.border", "tiles.hover", "tiles.handles", "bookmarks.import", "bookmarks.export"] } else { &[] };
+const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["window.glass", "window.glass.dark", "float.own"] } else { &[] };
 
 /// The value as it will be kept, or None when it isn't one this setting can have.
 fn check(kind: &Kind, value: Value) -> Option<Value> {

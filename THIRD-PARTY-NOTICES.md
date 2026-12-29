@@ -46,7 +46,7 @@ GNU General Public License, version 3 (GPL-3.0). Fetched when Drift is built, no
 
 ## Fluent UI System Icons, by Microsoft
 
-On Linux only. `assets/icons-linux.woff2` holds 61 of them, under other codes. Source: <https://github.com/microsoft/fluentui-system-icons>. The MIT License, with the same terms as above:
+On Linux only. `assets/icons-linux.woff2` holds 65 of them, under other codes. Source: <https://github.com/microsoft/fluentui-system-icons>. The MIT License, with the same terms as above:
 
 ```
 Copyright (c) 2020 Microsoft Corporation

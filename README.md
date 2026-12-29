@@ -22,8 +22,8 @@ Your tabs stay to the side. The page gets the rest.
 
 ## What it does
 
-- **Shows pages side by side.** On Windows, pages tile the way windows do in Hyprland: they share the room by themselves, and a neon border marks the one you're on. On Android, two pages split the screen.
-- **Sorts tabs into workspaces.** Up to nine on Windows, each with its own tabs, pins and tiles.
+- **Shows pages side by side.** On Windows and Linux, pages tile the way windows do in Hyprland: they share the room by themselves, and a neon border marks the one you're on. On Android, two pages split the screen.
+- **Sorts tabs into workspaces.** Up to nine on Windows and Linux, each with its own tabs, pins and tiles.
 - **Keeps out of the way.** Tabs and pinned sites sit in a column you can resize, fold to icons or hide completely.
 - **Blocks ads and trackers.** On Windows with [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), on Linux and Android with a simpler built-in list.
 - **Shows where you really are.** The address always belongs to the page on screen, and plain http says "Not secure".
@@ -37,7 +37,7 @@ Your tabs stay to the side. The page gets the rest.
 
 ## New in version 2
 
-**Windows**
+**Windows and Linux**
 
 - **Tiles and split view**, in four layouts: Dwindle, Master, Columns and Grid. Pull a tab onto the page, drag a border, swap two pages, make one large, or let one float above the rest.
 - **Workspaces** 1 to 9.
@@ -50,11 +50,11 @@ Your tabs stay to the side. The page gets the rest.
 - **Split view**: two pages above each other, or side by side when the phone is turned. Pull the divider to share the room.
 - **Bookmarks**, swiping along the address to change tabs, printing or saving as PDF, and sites on your home screen.
 
-| Do this on Windows | Keys |
+| Do this on Windows and Linux | Keys |
 |---|---|
 | Open a page beside this one | `Alt+T` or `Ctrl+\` |
 | Tile every tab here | `Alt+A` |
-| Go to the page beside | `Ctrl+Alt+arrows` |
+| Go to the page beside | `Ctrl+Alt+arrows`, on Linux also `Alt+Shift+H`, `J`, `K`, `L` |
 | Change places with it | `Ctrl+Alt+Shift+arrows` |
 | Move the border | `Alt+Shift+arrows`, or drag it |
 | Large, floating, next layout | `Alt+F`, `Alt+V`, `Alt+Y` |
@@ -62,7 +62,7 @@ Your tabs stay to the side. The page gets the rest.
 | Go to a workspace, or send the tab there | `Alt+1` to `9`, `Alt+Shift+1` to `9` |
 | Move a page with the mouse | hold `Alt` and drag, or drag the small handle at its top |
 
-Every shortcut can be changed in Settings.
+Every shortcut can be changed in Settings. Many Linux desktops keep `Ctrl+Alt+arrows` and `Alt` with the mouse for themselves; there, use the other keys and the handles.
 
 ## On your phone
 
@@ -72,10 +72,10 @@ Every shortcut can be changed in Settings.
 
 ## Download
 
-Windows and Android are on the [latest release](../../releases/latest). Linux is still at [version 1.0.0](../../releases/tag/v1.0.0).
+Everything is on the [latest release](../../releases/latest).
 
 - **Windows:** get `Drift-2.0.2-windows-x64.zip`, unzip it, and open `drift.exe`. Nothing is installed. It is made for Windows 11, and should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
-- **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, get `Drift-1.0.0-linux-amd64.deb` and run `sudo apt install ./Drift-1.0.0-linux-amd64.deb`. On other systems, get the `.tar.gz`, unpack it, and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
+- **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, get `Drift-2.0.2-linux-amd64.deb` and run `sudo apt install ./Drift-2.0.2-linux-amd64.deb`. It goes over version 1 and keeps your tabs. On other systems, get the `.tar.gz`, unpack it, and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
 - **Android 10 or newer:** get `Drift-2.0.2-android.apk` and open it on your phone. It goes over version 1 and keeps your tabs. Android asks you to allow installing apps from your browser first, because Drift is not on the Play Store. It has been tested on Android 14, in an emulator.
 
 ## Good to know
@@ -83,7 +83,7 @@ Windows and Android are on the [latest release](../../releases/latest). Linux is
 - Drift does not update itself. Get new versions from this page.
 - Some sites, Google among them, may refuse sign-in inside smaller browsers like this one.
 - There are no saved passwords or sync yet, and no private tabs on Android.
-- Tiles, workspaces, private tabs and bookmarks are not in the Linux download yet. That version has been tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop.
+- The Linux version has been tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop.
 
 ## Build it yourself
 

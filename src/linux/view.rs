@@ -1,30 +1,18 @@
-//! The interface's web view, which lets the pointer through to the page wherever it is clear, and the names of keys.
+//! The interface's web view, which lets the pointer through to the pages wherever it is clear, the frames the pages are in,
+//! and the names of keys.
 
-use crate::keys::key_name;
+use crate::{keys::key_name, tiles::Rect};
 use gtk::{gdk, glib, prelude::*, subclass::prelude::*};
 use std::cell::{Cell, RefCell};
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Area {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-}
-
-impl Area {
-    fn has(&self, x: f64, y: f64) -> bool {
-        x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
-    }
-}
 
 mod imp {
     use super::*;
 
     #[derive(Default)]
     pub struct UiView {
-        pub card: Cell<Area>,
-        pub regions: RefCell<Vec<Area>>,
+        /// Where pages are, and what the interface claims of that.
+        pub pages: RefCell<Vec<Rect>>,
+        pub regions: RefCell<Vec<Rect>>,
     }
 
     #[glib::object_subclass]
@@ -37,7 +25,7 @@ mod imp {
     impl WidgetImpl for UiView {
         /// GTK asks this to find what is under the pointer: where it says no, the page below gets the event.
         fn contains(&self, x: f64, y: f64) -> bool {
-            !self.card.get().has(x, y) || self.regions.borrow().iter().any(|r| r.has(x, y))
+            !self.pages.borrow().iter().any(|r| r.has(x, y)) || self.regions.borrow().iter().any(|r| r.has(x, y))
         }
     }
 }
@@ -68,12 +56,102 @@ impl UiView {
         glib::Object::builder().property("network-session", session).property("user-content-manager", content).build()
     }
 
-    pub fn set_card(&self, card: Area) {
-        self.imp().card.set(card);
+    pub fn set_pages(&self, pages: Vec<Rect>) {
+        self.imp().pages.replace(pages);
     }
 
-    pub fn set_regions(&self, regions: Vec<Area>) {
+    pub fn set_regions(&self, regions: Vec<Rect>) {
         self.imp().regions.replace(regions);
+    }
+
+    /// Whether the interface has claimed this point.
+    pub fn claims(&self, x: f64, y: f64) -> bool {
+        self.imp().regions.borrow().iter().any(|r| r.has(x, y))
+    }
+}
+
+mod frame {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct Frame {
+        pub place: Cell<Rect>,
+        pub size: Cell<(i32, i32)>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for Frame {
+        const NAME: &'static str = "DriftFrame";
+        type Type = super::Frame;
+        type ParentType = gtk::Widget;
+    }
+    impl ObjectImpl for Frame {
+        fn dispose(&self) {
+            while let Some(child) = self.obj().first_child() {
+                child.unparent();
+            }
+        }
+    }
+    impl WidgetImpl for Frame {
+        /// It takes what it is given: a page never keeps the window from getting smaller.
+        fn measure(&self, way: gtk::Orientation, _: i32) -> (i32, i32, i32, i32) {
+            if let Some(child) = self.obj().first_child() {
+                _ = child.measure(way, -1);
+            }
+            (0, 0, -1, -1)
+        }
+
+        /// The page has its new size at once, while its frame may still be on the way there.
+        fn size_allocate(&self, _: i32, _: i32, _: i32) {
+            if let Some(child) = self.obj().first_child() {
+                let (w, h) = self.size.get();
+                let least = |way| child.measure(way, -1).0;
+                child.allocate(w.max(least(gtk::Orientation::Horizontal)), h.max(least(gtk::Orientation::Vertical)), -1, None);
+            }
+        }
+    }
+}
+
+glib::wrapper! {
+    /// Holds one page, and cuts it to its place among the others.
+    pub struct Frame(ObjectSubclass<frame::Frame>)
+        @extends gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Frame {
+    pub fn around(page: &impl IsA<gtk::Widget>) -> Self {
+        let frame: Self = glib::Object::builder().property("overflow", gtk::Overflow::Hidden).property("visible", false).build();
+        frame.add_css_class("card");
+        page.set_parent(&frame);
+        frame
+    }
+
+    /// Lets go of the page, which may live on without it.
+    pub fn empty(&self) {
+        if let Some(page) = self.first_child() {
+            page.unparent();
+        }
+    }
+
+    /// The size the page has from now on.
+    pub fn resize(&self, w: f64, h: f64) {
+        let size = (w.round() as i32, h.round() as i32);
+        if self.imp().size.replace(size) != size {
+            self.queue_allocate();
+        }
+    }
+
+    /// Where it is drawn at this moment.
+    pub fn put(&self, place: Rect) {
+        if self.imp().place.replace(place) != place {
+            _ = self.parent().map(|p| p.queue_allocate());
+        }
+    }
+
+    pub fn place(&self) -> gdk::Rectangle {
+        let r = self.imp().place.get();
+        gdk::Rectangle::new(r.x.round() as i32, r.y.round() as i32, r.w.round().max(1.0) as i32, r.h.round().max(1.0) as i32)
     }
 }
 
