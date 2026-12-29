@@ -50,7 +50,32 @@ $dist = Join-Path $root 'dist'
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory $dist | Out-Null
 Copy-Item $built, $loader $dist
-Expand-Archive $zip (Join-Path $dist 'ublock')   # unmodified; its GPL-3.0 licence is ublock\LICENSE.txt
+
+# Of uBlock Origin Lite only the block lists that are on by default are kept, and the empty copies they put in place of some
+# scripts. The engine applies them by itself, so there is no background program and nothing runs inside the pages.
+$full = Join-Path $packages "uBOLite_$version"
+if (-not (Test-Path "$full\manifest.json")) { Expand-Archive $zip $full -Force }
+$blocker = Join-Path $dist 'blocker'
+$whole = Get-Content "$full\manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+$lists = @($whole.declarative_net_request.rule_resources | Where-Object enabled)
+if (-not $lists) { throw 'uBlock Origin Lite has no lists that are on' }
+New-Item -ItemType Directory "$blocker\rulesets\main" | Out-Null
+foreach ($list in $lists) { Copy-Item (Join-Path $full $list.path) (Join-Path $blocker $list.path) }
+Copy-Item "$full\web_accessible_resources" $blocker -Recurse
+Copy-Item "$full\LICENSE.txt" $blocker
+$manifest = [ordered]@{
+    manifest_version = 3
+    name = 'Drift block lists'
+    version = $whole.version
+    description = "The default block lists of uBlock Origin Lite $version by Raymond Hill, without the rest of it. GPL-3.0, see LICENSE.txt."
+    minimum_chrome_version = $whole.minimum_chrome_version
+    incognito = 'split'
+    permissions = @('declarativeNetRequest')
+    host_permissions = @('<all_urls>')
+    declarative_net_request = @{ rule_resources = $lists }
+    web_accessible_resources = @($whole.web_accessible_resources | Where-Object { $_.resources -like 'web_accessible_resources/*' })
+}
+[IO.File]::WriteAllText("$blocker\manifest.json", ($manifest | ConvertTo-Json -Depth 9))
 Copy-Item $notices[0] "$dist\LICENSE.txt"
 Copy-Item $notices[1] $dist
 "Built $dist\drift.exe"

@@ -452,6 +452,29 @@ $("box").addEventListener("pointerdown", event => { if (event.target !== input) 
 $("cover").addEventListener("click", () => post("field-close"));
 $("home").addEventListener("pointerdown", event => { event.preventDefault(); input.focus(); });
 
+/** Keys pressed while the engine was still starting. */
+function takeTyped({ text }) {
+  input.focus();
+  for (const c of text) {
+    if (c === "\b") input.value = [...input.value].slice(0, -1).join("");
+    else if (c === "\r") return input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true }));
+    else input.value += c;
+  }
+  ask();
+}
+
+/** Asked before the engine is let go: where the caret stands, once the window is at rest. Nothing if it isn't. */
+async function resting() {
+  const calm = () => state?.blank && !input.value && !$("ask").open && !menu && !drag && !$("toast").classList.contains("on");
+  if (!calm()) return null;
+  // The program draws the caret from here on, so it is not in the picture.
+  input.style.caretColor = "transparent";
+  setTimeout(() => { input.style.caretColor = ""; }, 3000);
+  await new Promise(done => setTimeout(done, 300));
+  const box = input.getBoundingClientRect(), look = getComputedStyle(input), h = Math.round(parseFloat(look.fontSize) * 1.25);
+  return calm() ? [box.left + parseFloat(look.paddingLeft) + parseFloat(look.borderLeftWidth), box.top + (box.height - h) / 2, h] : null;
+}
+
 // ---------- The blank tab's background ----------
 
 const channels = hex => /^#[0-9a-f]{6}$/i.test(hex) ? [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)) : [136, 136, 136];
@@ -775,6 +798,7 @@ const heard = {
   prefs(message) { prefs = message; if (state) draw(); Settings.changed(); },
   field: takeField,
   rows: takeRows,
+  typed: takeTyped,
   hint: drawHint,
   toast: message => toast(message.text),
   ask: question,

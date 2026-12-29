@@ -1,89 +1,107 @@
 <div align="center">
 
-<img src="assets/drift.png" width="112" alt="Drift icon: three white waves on a blue square">
+<img src="docs/images/banner.svg" width="100%" alt="Drift. The page gets the room. The rest drifts away.">
 
-# Drift
+**A small, quiet browser for Windows and Android, with tiles like Hyprland and almost no weight when idle.**
 
-**A small, quiet web browser for Windows, Linux and Android.**<br>
-Your tabs stay to the side. The page gets the rest.
+<a href="../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip"><img src="docs/images/get-windows.svg" height="60" alt="Get Drift 3.0.0 for Windows"></a>
+<a href="../../releases/download/v3.0.0/Drift-3.0.0-android.apk"><img src="docs/images/get-android.svg" height="60" alt="Get Drift 3.0.0 for Android"></a>
+<a href="../../releases/tag/v1.0.0"><img src="docs/images/get-linux.svg" height="60" alt="Get Drift 1.0.0 for Linux"></a>
 
-[![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-00aeff)](LICENSE)
-![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a122c)
-![Linux with GTK 4.14](https://img.shields.io/badge/Linux-GTK%204.14%2B-0a122c)
-![Android 10 or newer](https://img.shields.io/badge/Android-10%2B-0a122c)
-![Made with Rust and Kotlin](https://img.shields.io/badge/made%20with-Rust%20%2B%20Kotlin-0a122c)
+![1.3 MB program](https://img.shields.io/badge/program-1.3%20MB-2379F4?style=flat-square)
+![2 to 3 MB of memory with nothing open](https://img.shields.io/badge/idle%20memory-2%20to%203%20MB-2379F4?style=flat-square)
+![Made with Rust and Kotlin](https://img.shields.io/badge/made%20with-Rust%20%2B%20Kotlin-2379F4?style=flat-square)
+[![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2379F4?style=flat-square)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/tiles-dark.png">
-  <img src="docs/images/tiles-light.png" width="860" alt="Four pages tiled side by side in Drift, with a neon blue border round the one in use">
+  <img src="docs/images/tiles-light.png" width="900" alt="Pages tiled side by side in Drift, with a neon blue border round the one in use">
 </picture>
 
 </div>
 
-## What it does
+## Light as air
 
-- **Shows pages side by side.** On Windows and Linux, pages tile the way windows do in Hyprland: they share the room by themselves, and a neon border marks the one you're on. On Android, two pages split the screen.
-- **Sorts tabs into workspaces.** Up to nine on Windows and Linux, each with its own tabs, pins and tiles.
-- **Keeps out of the way.** Tabs and pinned sites sit in a column you can resize, fold to icons or hide completely.
-- **Blocks ads and trackers.** On Windows with [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), on Linux and Android with a simpler built-in list.
-- **Shows where you really are.** The address always belongs to the page on screen, and plain http says "Not secure".
-- **Stays light.** The Windows program is 1.5 MB, because it uses the web engine Windows already has.
-- **Helps you read and watch.** Reading mode, floating video (not on Linux), and a tool for hiding anything on a page.
-- **Is yours to set up.** Themes, tab behaviour, search engines, privacy, and every keyboard shortcut.
+Most browsers keep a whole web engine running even when you aren't looking at anything. Drift lets it go. Click or type, and it is back in well under a second, with every key you pressed.
+
+<div align="center"><img src="docs/images/memory.svg" width="820" alt="Memory on Windows. Nothing open: 113 MB before, 2 to 3 MB in Drift 3. Five sites after a minute and a half: 494 before, 231 now. The same five, minimized: 480 before, 170 now."></div>
+
+<details>
+<summary><b>How this was measured</b></summary>
+
+Private working set, the number Task Manager shows, added up for Drift and every process of the web engine. One Windows 11 PC, December 2026.
+
+- **Nothing open:** 2.2 MB when Drift starts that way, 3.1 MB after the engine was let go, which happens 12 seconds after you last did something. The first start ever still needs the engine. Drift keeps it on while a screen reader is in use.
+- **Before:** Drift 2.0.2 for the five sites. For nothing open, a Drift with today's lighter ad blocker and the engine still running; 2.0.2 took 137 MB.
+- **Five sites:** Wikipedia, GitHub, BBC News, MDN and The Guardian. Part of this saving is Windows moving memory of pages you aren't looking at out of RAM.
+- **One site in front** takes about 190 to 270 MB, and more with video. That is the page and Microsoft's WebView2, which Drift uses to show it.
+
+</details>
+
+## What you get
+
+<table>
+<tr>
+<td width="50%" valign="top"><h3>Tiles, like Hyprland</h3>Pages share the window by themselves. Four layouts, borders you can drag, floating pages, and a neon ring round the one you're on.</td>
+<td width="50%" valign="top"><h3>Nine workspaces</h3>Each with its own tabs, pins and tiles, one key away.</td>
+</tr>
+<tr>
+<td valign="top"><h3>Fewer ads and trackers</h3>The block lists of <a href="https://github.com/uBlockOrigin/uBOL-home">uBlock Origin Lite</a>, applied by the engine itself, with nothing running in your pages.</td>
+<td valign="top"><h3>Private tabs</h3>Cookies of their own, kept out of history, gone when closed.</td>
+</tr>
+<tr>
+<td valign="top"><h3>Everything by keyboard</h3><kbd>F1</kbd> lists every command. Every shortcut can be changed.</td>
+<td valign="top"><h3>Out of the way</h3>Tabs sit at the side. Fold them to icons, or hide them.</td>
+</tr>
+<tr>
+<td valign="top"><h3>Better reading and watching</h3>Reading mode, floating video, and a tool that hides anything on a page for good.</td>
+<td valign="top"><h3>Honest addresses</h3>The address always belongs to the page on screen, and plain http says "Not secure".</td>
+</tr>
+</table>
+
+<sub>On Windows. Android has its own list below, and Linux is still at version 1.</sub>
 
 | A new tab | Settings |
 |---|---|
 | ![A new tab with the address field](docs/images/home-dark.png) | ![The Settings page](docs/images/settings-dark.png) |
 
-## New in version 2
+## Keys worth knowing
 
-**Windows and Linux**
-
-- **Tiles and split view**, in four layouts: Dwindle, Master, Columns and Grid. Pull a tab onto the page, drag a border, swap two pages, make one large, or let one float above the rest.
-- **Workspaces** 1 to 9.
-- **Private tabs** with cookies of their own. They are kept out of history and are gone when closed.
-- **Bookmarks**, which can come from another browser's file and go back to one.
-- **A list of every command** (`F1`), a **picture of a whole page**, and **mute** for a noisy tab.
-
-**Android**
-
-- **Split view**: two pages above each other, or side by side when the phone is turned. Pull the divider to share the room.
-- **Bookmarks**, swiping along the address to change tabs, printing or saving as PDF, and sites on your home screen.
-
-| Do this on Windows and Linux | Keys |
+| On Windows | Keys |
 |---|---|
-| Open a page beside this one | `Alt+T` or `Ctrl+\` |
-| Tile every tab here | `Alt+A` |
-| Go to the page beside | `Ctrl+Alt+arrows`, on Linux also `Alt+Shift+H`, `J`, `K`, `L` |
-| Change places with it | `Ctrl+Alt+Shift+arrows` |
-| Move the border | `Alt+Shift+arrows`, or drag it |
-| Large, floating, next layout | `Alt+F`, `Alt+V`, `Alt+Y` |
-| Take a page out of the tiles | `Alt+O` |
-| Go to a workspace, or send the tab there | `Alt+1` to `9`, `Alt+Shift+1` to `9` |
-| Move a page with the mouse | hold `Alt` and drag, or drag the small handle at its top |
-
-Every shortcut can be changed in Settings. Many Linux desktops keep `Ctrl+Alt+arrows` and `Alt` with the mouse for themselves; there, use the other keys and the handles.
+| Open a page beside this one | <kbd>Alt</kbd> <kbd>T</kbd> |
+| Tile every tab | <kbd>Alt</kbd> <kbd>A</kbd> |
+| Go to the page beside | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd> |
+| Change places with it | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>arrows</kbd> |
+| Move the border | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>arrows</kbd>, or drag it |
+| Large, floating, next layout | <kbd>Alt</kbd> <kbd>F</kbd>, <kbd>Alt</kbd> <kbd>V</kbd>, <kbd>Alt</kbd> <kbd>Y</kbd> |
+| Take a page out of the tiles | <kbd>Alt</kbd> <kbd>O</kbd> |
+| Go to a workspace | <kbd>Alt</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
+| Send the tab there | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
+| Private tab | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> |
+| Bookmark this page | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> |
 
 ## On your phone
+
+Two pages at once, bookmarks that move between phone and PC as a file, ad blocking, and an address you can swipe to change tabs.
 
 | Split view | Tabs | Settings | New tab |
 |---|---|---|---|
 | ![Two pages in split view](docs/images/android-split.png) | ![The tab list](docs/images/android-tabs.png) | ![Settings](docs/images/android-settings.png) | ![A new tab](docs/images/android-home.png) |
 
-## Download
+## Install
 
-Everything is on the [latest release](../../releases/latest).
-
-- **Windows:** get `Drift-2.0.2-windows-x64.zip`, unzip it, and open `drift.exe`. Nothing is installed. It is made for Windows 11, and should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
-- **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, get `Drift-2.0.2-linux-amd64.deb` and run `sudo apt install ./Drift-2.0.2-linux-amd64.deb`. It goes over version 1 and keeps your tabs. On other systems, get the `.tar.gz`, unpack it, and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
-- **Android 10 or newer:** get `Drift-2.0.2-android.apk` and open it on your phone. It goes over version 1 and keeps your tabs. Android asks you to allow installing apps from your browser first, because Drift is not on the Play Store. It has been tested on Android 14, in an emulator.
+- **Windows 11:** [download the zip](../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
+- **Android 10 or newer:** [download the APK](../../releases/download/v3.0.0/Drift-3.0.0-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
+- **Linux (64-bit Intel or AMD):** still [version 1.0.0](../../releases/tag/v1.0.0), without tiles, workspaces, private tabs and bookmarks. On Ubuntu 24.04 or Debian 13, get the `.deb` and run `sudo apt install ./Drift-1.0.0-linux-amd64.deb`. Elsewhere, unpack the `.tar.gz` and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
 
 ## Good to know
 
-- Drift does not update itself. Get new versions from this page.
-- Some sites, Google among them, may refuse sign-in inside smaller browsers like this one.
+- Drift does not update itself. New versions are on the [releases page](../../releases/latest).
+- Video ads, such as YouTube's, may still show, and some sites leave an empty box where an ad was.
+- Some sites, Google among them, may refuse sign-in inside smaller browsers.
 - There are no saved passwords or sync yet, and no private tabs on Android.
-- The Linux version has been tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop.
+- Tested on Windows 11 and on Android 14 in an emulator. The Linux version was tested on Ubuntu 24.04 under X11, not yet on Wayland.
 
 ## Build it yourself
 
@@ -108,7 +126,7 @@ You need [Rust](https://rustup.rs), GTK 4.14 and WebKitGTK 6.0 (2.44 or newer). 
 ```sh
 sudo apt install libwebkitgtk-6.0-dev build-essential pkg-config dpkg-dev
 scripts/build-linux.sh
-sudo apt install ./dist/Drift-2.0.2-linux-amd64.deb
+sudo apt install ./dist/Drift-3.0.0-linux-amd64.deb
 ```
 
 On other systems, use the `.tar.gz` in `dist`: unpack it and run `bin/drift`. Drift keeps its data in `~/.local/share/drift`.
