@@ -1,5 +1,6 @@
 //! The browser itself: tabs, commands, what the engine reports, and what the settings do.
 
+mod rest;
 mod tiling;
 
 use crate::{
@@ -50,6 +51,10 @@ const TIMER_ENGINE: usize = 6;
 const TIMER_UI: usize = 7;
 const TIMER_GLIDE: usize = 8;
 const TIMER_SUGGEST: usize = 9;
+const TIMER_REST: usize = 10;
+const TIMER_WOKEN: usize = 11;
+/// The name in the manifest scripts/build.ps1 writes.
+const BLOCKER: &str = "Drift block lists";
 const FRAME: Duration = Duration::from_millis(16);
 
 /// Answers from the thread that asks the search engine.
@@ -277,6 +282,9 @@ pub struct App {
     window_full: bool,
     before_full: Option<WINDOWPLACEMENT>,
     minimized: bool,
+    rest: rest::Rest,
+    /// When something was last done with the window itself.
+    used: Instant,
     /// The column's width while its edge is pulled.
     side: Option<f64>,
     /// The page a video was floated from without a click, and when. The engine takes that for a click of the user's.
@@ -308,6 +316,10 @@ enum Question {
 }
 
 /// Runs outside any use of the app, which closing the window takes apart.
+fn blocker_folder() -> PathBuf {
+    std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("blocker"))).unwrap_or_default()
+}
+
 fn close_window() {
     later_free(|| {
         if let Some(hwnd) = now(|a| a.hwnd) {
@@ -379,6 +391,8 @@ impl App {
             window_full: false,
             before_full: None,
             minimized: false,
+            rest: Default::default(),
+            used: Instant::now(),
             side: None,
             lent: None,
             dirty: false,
@@ -414,9 +428,13 @@ impl App {
         self.space = self.tab(self.active).map_or(1, |t| t.space);
         let first = if self.active == 0 { self.add_tab("", self.end()) } else { std::mem::take(&mut self.active) };
         self.dress();
-        self.start_engine();
         self.activate(first);
         self.layout();
+        // With nothing to load, `begin` decides once the window is on screen.
+        self.rest.undecided = self.visible().iter().all(|id| self.tab(*id).is_some_and(Tab::blank));
+        if !self.rest.undecided {
+            self.start_engine();
+        }
         _ = layers::accept_drops(self.hwnd, |step, keys, at, effect| _ = now(|a| a.drag(step, keys, at, effect)));
         self.timer(TIMER_TICK, 30_000);
 
@@ -519,7 +537,9 @@ impl App {
                 self.apply_profile();
                 self.load_blocker();
                 self.layout();
-                self.focus_now();
+                if !self.waking() {
+                    self.focus_now();
+                }
             }
             Err(e) => self.no_engine(e),
         }
@@ -653,6 +673,9 @@ impl App {
     }
 
     fn engine_exited(&mut self) {
+        if self.rested() {
+            return;
+        }
         self.engine_gone();
         if self.dying.take().is_none() {
             return;
@@ -697,16 +720,26 @@ impl App {
         unsafe { self.ui.as_ref()?.wv.cast::<ICoreWebView2_13>().ok()?.Profile().ok() }
     }
 
-    // ---------- Ad blocking (uBlock Origin Lite, loaded as an extension) ----------
+    // ---------- Ad blocking (uBlock Origin Lite's block lists, which the engine applies by itself) ----------
 
     fn load_blocker(&mut self) {
         self.timer(TIMER_BLOCKER, 8000);
         let handler = ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(|error, list| {
-            let mut found = None;
+            let (mut found, mut old) = (None, vec![]);
             if let (Ok(()), Some(list)) = (&error, &list) {
                 let mut n = 0;
                 unsafe { list.Count(&mut n)? };
-                found = (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()).find(|x| text(|p| unsafe { x.Name(p) }).starts_with("uBlock"));
+                for x in (0..n).filter_map(|i| unsafe { list.GetValueAtIndex(i) }.ok()) {
+                    match text(|p| unsafe { x.Name(p) }) {
+                        name if name == BLOCKER => found = Some(x),
+                        name if name.starts_with("uBlock") => old.push(x),
+                        _ => {}
+                    }
+                }
+            }
+            // Up to 2.0.2 Drift had the whole of uBlock Origin Lite, with its background program.
+            for x in old {
+                _ = unsafe { x.Remove(&BrowserExtensionRemoveCompletedHandler::create(Box::new(|_| Ok(())))) };
             }
             later(move |a| match (error, found) {
                 (Err(e), _) => a.blocker_failed(e),
@@ -723,9 +756,9 @@ impl App {
     }
 
     fn add_blocker(&mut self, reload: bool) {
-        let folder = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("ublock"))).unwrap_or_default();
+        let folder = blocker_folder();
         if !folder.join("manifest.json").is_file() {
-            self.log("ad blocking", "the ublock folder that belongs beside drift.exe is missing");
+            self.log("ad blocking", "the blocker folder that belongs beside drift.exe is missing");
             self.toast("Ad blocking is missing from this copy of Drift");
             return self.blocker_ready();
         }
@@ -1326,7 +1359,7 @@ impl App {
         if self.private_blocker.is_some() {
             return;
         }
-        let folder = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("ublock"))).unwrap_or_default();
+        let folder = blocker_folder();
         let round = self.private_round;
         if !self.prefs.on("shield") || !folder.join("manifest.json").is_file() {
             self.private_blocker = Some(false);
@@ -2178,6 +2211,8 @@ impl App {
         let (time, sleep, life) = (store::now(), self.prefs.sleep_after().map(|m| m * 60), self.life());
         let visible = self.visible();
         self.tabs.iter_mut().filter(|t| visible.contains(&t.id)).for_each(|t| t.seen = time);
+        let unseen = |t: &&Tab| Some(t.id) != self.floating && !t.audible && (self.minimized || !visible.contains(&t.id) && t.seen + 60 < time);
+        self.tabs.iter().filter(unseen).filter_map(|t| t.layer.as_ref()).chain(self.ui.iter().filter(|_| self.minimized)).for_each(|l| l.lean(true));
         let due = |t: &Tab, after: Option<u64>| after.is_some_and(|a| t.seen + a < time);
         let idle: Vec<(u32, bool, bool)> = self
             .tabs
@@ -2365,6 +2400,9 @@ impl App {
         if self.tabs.is_empty() {
             return;
         }
+        if !matches!(cmd, Cmd::Regions { .. }) {
+            self.used = Instant::now();
+        }
         match cmd {
             Cmd::Ready => {
                 self.ui_ready = true;
@@ -2377,6 +2415,9 @@ impl App {
                 if !self.active().blank() && self.active().view == 0 {
                     self.toast("This page keeps crashing. Press F5 to try again.");
                 }
+                self.woken();
+                self.used = Instant::now();
+                self.timer(TIMER_REST, 3000);
                 self.focus_now();
             }
             Cmd::Regions { rects } => {
@@ -2578,19 +2619,19 @@ impl App {
             let (start, _, end) = self.span(self.space);
             let here = &self.tabs[start..end];
             let id = if n == 9 { here.last() } else { here.get(n - 1) }.map(|t| t.id);
-            later(move |a| id.into_iter().for_each(|id| a.activate(id)));
+            self.when_awake(move |a| id.into_iter().for_each(|id| a.activate(id)));
             return true;
         }
         if let Some(n) = combo.space_number() {
             if !repeat {
-                later(move |a| if combo.shift { a.send_to_space(a.active, n) } else { a.go_space(n) });
+                self.when_awake(move |a| if combo.shift { a.send_to_space(a.active, n) } else { a.go_space(n) });
             }
             return true;
         }
         let Some(id) = self.keys.find(&combo) else { return self.keys.given_up(&combo) };
         // A held key counts once, except where going on is the point.
         if !repeat || ["tabs.next", "tabs.previous", "view.zoomIn", "view.zoomOut"].contains(&id) || id.starts_with("tiles.push") {
-            later(move |a| a.run(id));
+            self.when_awake(move |a| a.run(id));
         }
         true
     }
@@ -2737,6 +2778,9 @@ impl App {
     }
 
     pub fn paint(&self) {
+        if self.paint_still() {
+            return;
+        }
         let radius = self.radius() * self.scale;
         let bare: Vec<RECT> = self.places.iter().filter(|p| self.tab(p.0).is_none_or(|t| t.shown().is_none())).map(|p| p.1).collect();
         layers::paint(self.hwnd, self.look(), &bare, radius);
@@ -2987,6 +3031,7 @@ impl App {
     }
 
     fn drag(&mut self, step: Drag, keys: u32, at: POINTL, effect: *mut DROPEFFECT) {
+        self.wake();
         let hwnd = self.hwnd;
         if let Err(e) = self.with_input(|i, s| i.drag(hwnd, step, keys, at, effect, s)) {
             self.log("drag", e);
@@ -2997,6 +3042,12 @@ impl App {
     pub fn message(&mut self, msg: u32, w: WPARAM, l: LPARAM) -> Option<LRESULT> {
         if self.tabs.is_empty() {
             return None;
+        }
+        if matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN | WM_CHAR | WM_POINTERDOWN) || (WM_MOUSEFIRST..=WM_MOUSELAST).contains(&msg) && msg != WM_MOUSEMOVE {
+            self.used = Instant::now();
+        }
+        if let Some(done) = self.still_message(msg, w, l) {
+            return Some(done);
         }
         let hwnd = self.hwnd;
         match msg {
@@ -3056,11 +3107,15 @@ impl App {
                 let minimized = w.0 as u32 == SIZE_MINIMIZED;
                 if minimized != self.minimized {
                     self.minimized = minimized;
-                    _ = self.ui.as_ref().map(|u| unsafe { u.ctl.SetIsVisible(!minimized) });
+                    _ = self.ui.as_ref().map(|u| {
+                        u.lean(false);
+                        _ = unsafe { u.ctl.SetIsVisible(!minimized) };
+                    });
                     self.show();
                 }
                 if !minimized {
                     self.layout();
+                    self.check_still();
                 }
                 self.save_soon();
                 Some(LRESULT(0))
@@ -3076,6 +3131,7 @@ impl App {
                 let r = unsafe { *(l.0 as *const RECT) };
                 _ = unsafe { SetWindowPos(hwnd, None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE) };
                 self.layout();
+                self.check_still();
                 Some(LRESULT(0))
             }
             WM_GETMINMAXINFO => {
@@ -3086,6 +3142,7 @@ impl App {
             WM_SETTINGCHANGE => {
                 self.dress();
                 self.layout();
+                self.check_still();
                 None
             }
             WM_GETOBJECT => layers::accessible(hwnd, w, l, if self.focus != Which::Ui { self.active().shown() } else { None }.or(self.ui.as_ref())?),
@@ -3103,6 +3160,8 @@ impl App {
                     TIMER_UI => self.load_ui(),
                     TIMER_GLIDE => self.draw(),
                     TIMER_SUGGEST => self.ask_engine(),
+                    TIMER_REST => self.consider_rest(),
+                    TIMER_WOKEN => self.picture_gone(),
                     _ => return None,
                 }
                 Some(LRESULT(0))

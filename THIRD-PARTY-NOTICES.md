@@ -46,7 +46,7 @@ SOFTWARE.
 
 ## uBlock Origin Lite, by Raymond Hill
 
-GNU General Public License, version 3 (GPL-3.0). Fetched when Drift is built, not changed, and kept as a program of its own in the `ublock` folder, with its licence in `ublock/LICENSE.txt`. `scripts/build.ps1` names the exact version. Source: <https://github.com/gorhill/uBlock> (folder `platform/mv3`); releases: <https://github.com/uBlockOrigin/uBOL-home>.
+GNU General Public License, version 3 (GPL-3.0). Fetched when Drift is built. Only its default block lists and the empty scripts they refer to are used, unchanged, with a shorter `manifest.json` written for Drift. They are kept apart from the program in the `blocker` folder, with the licence in `blocker/LICENSE.txt`. `scripts/build.ps1` names the exact version. Source: <https://github.com/gorhill/uBlock> (folder `platform/mv3`); releases: <https://github.com/uBlockOrigin/uBOL-home>.
 
 ## Fluent UI System Icons, by Microsoft
 

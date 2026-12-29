@@ -206,6 +206,7 @@ pub fn main() -> Result<()> {
                 SW_SHOWNORMAL if max => SW_SHOWMAXIMIZED,
                 how => how,
             });
+            _ = now(|a| a.begin());
         }
 
         let mut msg = MSG::default();

@@ -1,6 +1,6 @@
 # Drift for Android
 
-Version 2.0.2, package `app.drift.browser`, Android 10 and later. Kotlin and platform views over Android System WebView; the only library is `androidx.webkit`.
+Version 3.0.0, package `app.drift.browser`, Android 10 and later. Kotlin and platform views over Android System WebView; the only library is `androidx.webkit`.
 
 ## Build
 Needs JDK 21 and an Android SDK with platform 36.1 and build tools 36.0.0.

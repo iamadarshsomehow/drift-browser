@@ -36,6 +36,17 @@ pub struct Layer {
     pub wv: ICoreWebView2,
     visual: IDCompositionVisual2,
     clip: IDCompositionRectangleClip,
+    lean: std::cell::Cell<bool>,
+}
+
+impl Layer {
+    /// While nobody sees it, the engine is asked to give back what this view can do without. It still runs.
+    pub fn lean(&self, on: bool) {
+        if self.lean.replace(on) != on {
+            let level = if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            _ = self.wv.cast::<ICoreWebView2_19>().and_then(|w| unsafe { w.SetMemoryUsageTargetLevel(level) });
+        }
+    }
 }
 
 impl Drop for Layer {
@@ -99,7 +110,7 @@ impl Stage {
                     let comp = comp.ok_or(E_POINTER)?;
                     comp.SetRootVisualTarget(&visual)?;
                     let ctl: ICoreWebView2Controller = comp.cast()?;
-                    Ok(Layer { wv: ctl.CoreWebView2()?, comp, ctl, visual, clip })
+                    Ok(Layer { wv: ctl.CoreWebView2()?, comp, ctl, visual, clip, lean: Default::default() })
                 }));
                 Ok(())
             }));
@@ -127,6 +138,11 @@ impl Stage {
             }
             self.commit()
         }
+    }
+
+    /// Takes the interface off the window.
+    pub fn clear(&self) {
+        _ = unsafe { self.ui.RemoveAllVisuals() }.and_then(|_| self.commit());
     }
 
     pub fn commit(&self) -> Result<()> {
@@ -190,6 +206,17 @@ fn fill(dc: HDC, r: RECT, rgb: u32, alpha: f64) {
     let pixel = (alpha * 255.0) as u32 * 0x0100_0000 | part(16) << 16 | part(8) << 8 | part(0);
     let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: 1, biHeight: 1, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
     unsafe { StretchDIBits(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, 0, 0, 1, 1, Some(&pixel as *const u32 as _), &info, DIB_RGB_COLORS, SRCCOPY) };
+}
+
+/// Paints the whole window from pixels, top row first.
+pub fn paint_pixels(hwnd: HWND, (w, h): (i32, i32), pixels: &[u32]) {
+    let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() }, ..Default::default() };
+    unsafe {
+        let mut ps = PAINTSTRUCT::default();
+        let dc = BeginPaint(hwnd, &mut ps);
+        StretchDIBits(dc, 0, 0, w, h, 0, 0, w, h, Some(pixels.as_ptr() as _), &info, DIB_RGB_COLORS, SRCCOPY);
+        _ = EndPaint(hwnd, &ps);
+    }
 }
 
 /// Paints the frame and the ground of the places no page covers yet.

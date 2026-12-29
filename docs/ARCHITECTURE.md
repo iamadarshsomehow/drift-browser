@@ -76,7 +76,10 @@ General: `downloads.folder` `downloads.ask` `quit.confirm`. Appearance: `look` (
 - Host objects off, web messages off in pages, SmartScreen and certificate errors untouched, no debugging port, never elevated.
 - Closing a pin puts its page away and keeps the pin. A held shortcut fires once. A crashed page reloads once, not in a loop; if the engine exits, every tab is recreated.
 - When the engine's main process dies, everything of it is released at once, but a new one is started only after `BrowserProcessExited`. Started sooner, it shares the dying one's remains and crashes inside Microsoft's DLL. If it dies twice within 15 seconds, the page in front waits for F5 instead of loading again.
-- Without the `ublock` folder beside the exe Drift browses on, shows the shield as off and writes one line to `error.log`.
+- Ads are blocked by the default lists of uBlock Origin Lite, applied by the engine itself. The rest of it, a background program and scripts in every page, cost 30 MB with nothing open and about 50 MB on a page.
+- Pages nobody sees for a minute, and everything while the window is minimized, are set to the engine's low memory level (`Layer::lean`).
+- With no page open for 12 seconds Drift lets the engine go and shows a picture of its own window, painted by the program (`src/browser/rest.rs`): about 2 MB instead of 113. A press, a key or a drop starts the engine again, and is passed on to it. The picture is kept in the data folder under `Resting`, named after everything it shows, so the next start can do without the engine too. Not while a screen reader is on.
+- Without the `blocker` folder beside the exe Drift browses on, shows the shield as off and writes one line to `error.log`.
 - The first version's `session.txt` and `history.txt` still load; lines it had and Drift doesn't are skipped.
 - Session, history and settings are saved soon after each change, through a temporary file.
 - `--data <folder>` uses another data folder. Default `%LOCALAPPDATA%\Drift`.

@@ -172,8 +172,8 @@ def end_all():
     for a in live: a.kill()
 
 class Drift:
-    def __init__(self, name, session="", settings=None, keep=False, args="", exe=None, debug=True, height=1000, place=None):
-        self.data, self.args, self.exe, self.debug = f"{DATA}/{name}", args, exe or EXE, debug
+    def __init__(self, name, session="", settings=None, keep=False, args="", exe=None, debug=True, rests=False, height=1000, place=None):
+        self.data, self.args, self.exe, self.debug, self.rests = f"{DATA}/{name}", args, exe or EXE, debug, rests
         if not keep: shutil.rmtree(self.data, ignore_errors=True)
         os.makedirs(self.data + "/files", exist_ok=True)
         if not keep:
@@ -192,7 +192,7 @@ class Drift:
         threading.Thread(target=self.watch, args=(self.p,), daemon=True).start()
         self.h = until(lambda: windows_of(self.p.pid, "Drift-"), 8, .005)[0]
         self.shown = time.time()
-        if self.debug and not until(lambda: self.state()["tabs"] is not None, 20): raise SystemExit("the interface never answered")
+        if self.debug and not self.rests and not until(lambda: self.state()["tabs"] is not None, 20): raise SystemExit("the interface never answered")
 
     def watch(self, p):
         """Notices Drift, or its engine's windows, taking the front from whoever is using the PC. Right after real input it was their doing:

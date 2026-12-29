@@ -365,6 +365,9 @@ impl App {
                     t.asleep = false;
                 }
                 if flag(|p| l.ctl.IsVisible(p)) != place.is_some() {
+                    if place.is_some() {
+                        l.lean(false);
+                    }
                     _ = l.ctl.SetIsVisible(place.is_some());
                 }
             }

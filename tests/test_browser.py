@@ -130,14 +130,14 @@ def ads():
     ok("nothing went wrong on the way", not a.errors(), a.errors())
 
 def without_blocker():
-    """A copy with no ublock folder browses on, and says so once."""
+    """A copy with no blocker folder browses on, and says so once."""
     bare = DATA + "/bare"
     os.makedirs(bare, exist_ok=True)
     for f in ("drift.exe", "WebView2Loader.dll"): shutil.copy(os.path.join(os.path.dirname(EXE), f), bare)
     a = Drift("bare-data", ACTIVE("one"), exe=bare + "/drift.exe")
-    ok("pages load without the ublock folder", quiet(a))
+    ok("pages load without the blocker folder", quiet(a))
     ok("the shield doesn't claim to work", not a.state()["blocking"])
-    ok("the log says what is missing", a.errors().count("ublock folder") == 1 and len(a.errors().splitlines()) == 1, a.errors())
+    ok("the log says what is missing", a.errors().count("blocker folder") == 1 and len(a.errors().splitlines()) == 1, a.errors())
 
 def crash():
     a = Drift("crash", TAB("two", "pin") + ACTIVE("one"))
