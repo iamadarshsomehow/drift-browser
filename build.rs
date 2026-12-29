@@ -27,7 +27,7 @@ BEGIN
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
       VALUE "OriginalFilename", "drift.exe"
-      VALUE "LegalCopyright", "Copyright (c) 2026 Drift contributors. Parts copyright (c) 2026 Office Commun. MIT licence."
+      VALUE "LegalCopyright", "Copyright (c) 2026 Drift contributors. Parts copyright (c) 2026 Office Commun (MIT). GNU GPL, version 3 or later."
     END
   END
   BLOCK "VarFileInfo"

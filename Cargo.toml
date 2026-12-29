@@ -2,7 +2,7 @@
 name = "drift"
 version = "2.0.2"
 edition = "2021"
-license = "MIT"
+license = "GPL-3.0-or-later"
 description = "A small, quiet web browser for Windows, Linux and Android, adapted in part from Search by Office Commun"
 
 [features]

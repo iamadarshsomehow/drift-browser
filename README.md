@@ -7,7 +7,7 @@
 **A small, quiet web browser for Windows, Linux and Android.**<br>
 Your tabs stay to the side. The page gets the rest.
 
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-00aeff)](LICENSE)
+[![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-00aeff)](LICENSE)
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0a122c)
 ![Linux with GTK 4.14](https://img.shields.io/badge/Linux-GTK%204.14%2B-0a122c)
 ![Android 10 or newer](https://img.shields.io/badge/Android-10%2B-0a122c)
@@ -126,6 +126,6 @@ How it all fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Credits and licence
 
-Drift is [MIT licensed](LICENSE).
+Drift is free software under the [GNU General Public License](LICENSE), version 3 or later. You may use it, study it, change it and share it. If you share a changed version, share its source under the same licence, so everyone after you can do the same. Versions up to 2.0.2 came out under the MIT licence, and stay under it.
 
-Its look, its settings and parts of its code are adapted from **[Search](https://github.com/driceroland/Search)**, a lovely browser for the Mac by Office Commun, also MIT. Drift is a separate project with its own name and icon, and is not made or endorsed by them. The full notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Its look, its settings and parts of its code are adapted from **[Search](https://github.com/driceroland/Search)**, a lovely browser for the Mac by Office Commun, which is under the MIT licence. Drift is a separate project with its own name and icon, and is not made or endorsed by them. The full notices are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

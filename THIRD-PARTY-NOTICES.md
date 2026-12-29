@@ -1,6 +1,10 @@
 # Third-party notices
 
-Drift itself is under the MIT licence in `LICENSE` (`LICENSE.txt` beside the program). It contains, or comes with, the work of others.
+Copyright (c) 2026 Drift contributors
+
+Drift is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes without any warranty; see the licence for details.
+
+The licence is in `LICENSE` (`LICENSE.txt` beside the program), and the source is at <https://github.com/iamadarshsomehow/drift-browser>. Drift contains, or comes with, the work of others.
 
 ## Search, by Office Commun
 
