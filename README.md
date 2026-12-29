@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/drift.png" width="112" alt="Drift icon: three neon blue waves">
+<img src="assets/drift.png" width="112" alt="Drift icon: three white waves on a blue square">
 
 # Drift
 
@@ -74,9 +74,9 @@ Every shortcut can be changed in Settings.
 
 Windows and Android are on the [latest release](../../releases/latest). Linux is still at [version 1.0.0](../../releases/tag/v1.0.0).
 
-- **Windows:** get `Drift-2.0.1-windows-x64.zip`, unzip it, and open `drift.exe`. Nothing is installed. It is made for Windows 11, and should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
+- **Windows:** get `Drift-2.0.2-windows-x64.zip`, unzip it, and open `drift.exe`. Nothing is installed. It is made for Windows 11, and should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
 - **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, get `Drift-1.0.0-linux-amd64.deb` and run `sudo apt install ./Drift-1.0.0-linux-amd64.deb`. On other systems, get the `.tar.gz`, unpack it, and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
-- **Android 10 or newer:** get `Drift-2.0.0-android.apk` and open it on your phone. It goes over version 1 and keeps your tabs. Android asks you to allow installing apps from your browser first, because Drift is not on the Play Store. It has been tested on Android 14, in an emulator.
+- **Android 10 or newer:** get `Drift-2.0.2-android.apk` and open it on your phone. It goes over version 1 and keeps your tabs. Android asks you to allow installing apps from your browser first, because Drift is not on the Play Store. It has been tested on Android 14, in an emulator.
 
 ## Good to know
 
@@ -108,7 +108,7 @@ You need [Rust](https://rustup.rs), GTK 4.14 and WebKitGTK 6.0 (2.44 or newer). 
 ```sh
 sudo apt install libwebkitgtk-6.0-dev build-essential pkg-config dpkg-dev
 scripts/build-linux.sh
-sudo apt install ./dist/Drift-2.0.1-linux-amd64.deb
+sudo apt install ./dist/Drift-2.0.2-linux-amd64.deb
 ```
 
 On other systems, use the `.tar.gz` in `dist`: unpack it and run `bin/drift`. Drift keeps its data in `~/.local/share/drift`.

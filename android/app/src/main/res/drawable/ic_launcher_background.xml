@@ -1,3 +1,11 @@
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-  <gradient android:angle="270" android:startColor="#FF0A1230" android:endColor="#FF02040C"/>
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:pathData="M0,0 H108 V108 H0 Z">
+    <aapt:attr name="android:fillColor">
+      <gradient android:type="linear" android:startX="18" android:startY="18" android:endX="90" android:endY="90">
+        <item android:offset="0.000" android:color="#FF2FE6D1"/>
+        <item android:offset="0.501" android:color="#FF2379F4"/>
+        <item android:offset="1.000" android:color="#FF391FB9"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+</vector>
