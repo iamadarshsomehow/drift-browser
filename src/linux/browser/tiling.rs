@@ -366,14 +366,9 @@ impl App {
             // It has its size from the start, but nothing to show yet.
             view.set_opacity(if t.painted { 1.0 } else { 0.0 });
         }
-        // The last on top. Only pages that float lie over others.
-        let shown: Vec<&Frame> = self.places.iter().filter_map(|p| self.tab(p.0)?.frame.as_ref()).collect();
-        if shown.windows(2).any(|two| two[0].next_sibling().as_ref() != Some(two[1].upcast_ref())) {
-            shown.iter().for_each(|f| f.insert_before(&self.pages, gtk::Widget::NONE));
-        }
+        self.pile();
         // The ground under a page still to come. Between tiles the window itself has to show.
         self.card.set_visible(self.places.len() == 1);
-        self.ui.set_pages(self.places.iter().map(|p| p.1).collect());
         if self.radius() != self.dressed {
             self.dress();
         }
@@ -390,6 +385,18 @@ impl App {
         self.dirty = true;
     }
 
+    /// Puts the pages, and what the interface has among them, in their order. Only pages that float lie over others.
+    pub(super) fn pile(&self) {
+        let pages = self.places.iter().map(|(id, _)| (*id, self.tab(*id).and_then(|t| t.frame.clone()).map(|f| f.upcast()))).collect();
+        let all = self.ui.pile(pages);
+        if all.windows(2).any(|two| two[0].next_sibling().as_ref() != Some(&two[1])) {
+            all.iter().for_each(|w| w.insert_before(&self.pages, gtk::Widget::NONE));
+        }
+        for (id, r) in &self.places {
+            self.ui.follow(*id, self.drawn(*id, *r));
+        }
+    }
+
     fn drawn(&self, id: u32, to: Rect) -> Rect {
         self.gliding.iter().find(|g| g.id == id).map_or(to, |g| {
             let k = (g.since.elapsed().as_secs_f64() / GLIDE).min(1.0);
@@ -400,9 +407,11 @@ impl App {
     /// Draws every page where it is at this moment. True: some are still on their way.
     fn draw(&mut self) -> bool {
         for (id, r) in &self.places {
+            let at = self.drawn(*id, *r);
             if let Some(frame) = self.tab(*id).and_then(|t| t.frame.as_ref()) {
-                frame.put(self.drawn(*id, *r));
+                frame.put(at);
             }
+            self.ui.follow(*id, at);
         }
         if self.gliding.iter().all(|g| g.since.elapsed().as_secs_f64() >= GLIDE) {
             self.gliding.clear();
@@ -454,7 +463,7 @@ impl App {
     }
 
     /// The page under a point, if nothing of the interface is over it.
-    fn over(&self, x: f64, y: f64) -> Option<u32> {
+    pub(super) fn over(&self, x: f64, y: f64) -> Option<u32> {
         if self.settings || self.ui.claims(x, y) {
             return None;
         }
@@ -481,6 +490,7 @@ impl App {
         }
         self.pointer = (x, y);
         self.pressed = down;
+        self.ui.pointed(x, y);
         let ours = match self.carry.as_ref().map(|c| !c.from_ui) {
             Some(ours) => {
                 match did {

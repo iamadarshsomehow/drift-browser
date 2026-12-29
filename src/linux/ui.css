@@ -1,0 +1,181 @@
+/* Drift's interface on Linux. The colours @ground, @ink and so on, and the corners, come from `App::dress` and `ui.rs`. */
+.drift { font-size: 13px; color: @ink; }
+.drift button, .drift text { all: unset; }
+.drift button:focus-visible, .tab:focus-visible { outline: 2px solid @ink; outline-offset: 1px; }
+.drift button:disabled { opacity: .4; }
+.drift text { caret-color: @ink; }
+.drift text > placeholder { color: alpha(@ink, .55); }
+.drift text > selection { background-color: alpha(@accent, .32); color: @ink; }
+.drift scrolledwindow, .drift viewport { background: none; border: none; box-shadow: none; }
+.drift scrolledwindow undershoot, .drift scrolledwindow overshoot { background: none; box-shadow: none; }
+.drift scrollbar { background: none; border: none; }
+.drift scrollbar slider { min-width: 4px; min-height: 24px; border: 2px solid transparent; border-radius: 4px; background-color: alpha(@ink, .2); background-clip: padding-box; }
+.quiet, .detail, .offer .sub, .offer .kind { color: @muted; }
+
+/* The page's card: a blank tab, Settings, the field, the loading line and what is said */
+.front.solid { background-color: @ground; }
+.cover { background-color: alpha(@ground, .74); }
+.box { border: 1px solid @hairline; border-radius: 14px; background-color: @field; box-shadow: 0 8px 24px alpha(black, .06); padding: 0 22px; font-size: 15.5px; }
+.small .box { font-size: 13px; padding: 0 18px; border-radius: 12px; }
+.large .box { font-size: 19.5px; padding: 0 27px; border-radius: 17px; }
+.box.narrow { padding: 0 14px; font-size: 13.5px; }
+.box.refused { border-color: alpha(#ff3b30, .5); animation: shake .5s ease-out; }
+@keyframes shake { 0% { transform: none; } 15% { transform: translateX(6px); } 32% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 67% { transform: translateX(-2px); } 84% { transform: translateX(1px); } 100% { transform: none; } }
+.drift scrolledwindow.offers { padding: 6px; background-color: @ground; border: 1px solid @hairline; border-radius: 14px; box-shadow: 0 6px 20px alpha(black, .07); }
+.offer { padding: 9px 12px; border-radius: 9px; }
+.offer:hover { background-color: @hover; }
+.offer.picked { background-color: @wash; }
+.offer .sub { font-size: 12px; }
+.offer .kind { font-size: 11px; }
+.line { background-color: @accent; opacity: .9; }
+.toast { padding: 8px 15px; font-size: 12px; background-color: @ground; border: 1px solid @hairline; border-radius: 17px; box-shadow: 0 6px 18px alpha(black, .1); opacity: 0; transition: opacity .2s ease-out; }
+.toast.on { opacity: 1; }
+
+/* Tiles */
+.pane { color: @ink; }
+.face { background-color: @ground; color: @muted; }
+.grab > * { min-width: 34px; min-height: 4px; border-radius: 2px; background-color: alpha(gray, .55); box-shadow: 0 0 0 1px alpha(white, .35); transition: background-color .14s; }
+.grab:hover > * { background-color: @neon; min-width: 46px; }
+.hint { background-color: alpha(@neon, .2); box-shadow: inset 0 0 0 2px @neon; }
+
+/* The column */
+.column { padding: 0 10px 10px; }
+.side.away { background-color: @frame; transform: translateX(-450px); transition: transform .13s ease-in; }
+.side.away.right { transform: translateX(450px); }
+.side.away.out { transform: none; box-shadow: 0 0 24px alpha(black, .18); transition: transform .14s ease-out; }
+.flat .side { background-color: @ground; border-right: 1px solid @hairline; }
+.flat .side.right { border-right: none; border-left: 1px solid @hairline; }
+.helm { min-height: 40px; }
+.foot, .spaces { padding-top: 8px; }
+.drift .door { min-width: 26px; min-height: 26px; border-radius: 8px; color: @c-muted; transition: color .14s, background-color .14s; }
+.drift .door:hover { background-color: @c-hover; color: alpha(@ink, .8); }
+.drift .door:disabled { background: none; color: @c-muted; }
+.drift .door.on { color: @ink; }
+.drift .door.set.on { background-color: @c-wash; }
+.tab { min-height: 28px; padding: 0 10px; border-radius: 9px; color: @c-muted; }
+.roomy .tab { min-height: 36px; }
+.tab .title { font-size: 12.5px; }
+.roomy .tab .title, .drift.roomy .newtab { font-size: 14px; }
+.tab:hover { background-color: @c-hover; color: alpha(@ink, .8); }
+.tab.live { background-color: @c-wash; color: @ink; }
+.contrast .tab, .drift.contrast .newtab { color: @ink; }
+.tab:focus-visible { outline-offset: -2px; }
+.dim .tab.asleep:not(.live):not(:hover) .mark, .dim .tab.asleep:not(.live):not(:hover) .title { opacity: .45; }
+.tab.private .title { font-style: italic; }
+.tab.tiled { background-image: linear-gradient(alpha(@neon, .45), alpha(@neon, .45)); background-size: 2px 18px; background-position: 2px center; background-repeat: no-repeat; }
+.tab.tiled.near { background-image: linear-gradient(@neon, @neon); }
+.tab spinner { min-width: 11px; min-height: 11px; }
+.letter { border-radius: 4px; background-color: alpha(@ink, .06); font-size: 9px; font-weight: 500; }
+.drift .tab .cross, .drift .tab .sound { min-width: 17px; min-height: 17px; border-radius: 9px; color: @c-muted; }
+.drift .tab .cross { background-color: alpha(@ink, .08); margin-right: 7px; opacity: 0; }
+.drift .tab:hover .cross { opacity: 1; }
+.drift .tab .cross:hover, .drift .tab .sound:hover { color: @ink; background-color: alpha(@ink, .16); }
+.pins .tab { min-height: 0; padding: 0; background-color: @c-tile; }
+.pins .tab.live { background-color: @c-pin; }
+.pins .tab:hover { background-color: @c-wash; }
+.pins .tab.tiled { background-image: none; }
+.pins .tab.tiled.near { box-shadow: inset 0 -2px @neon; }
+.icons .tab { min-height: 32px; padding: 0; }
+.drift .newtab { min-height: 28px; padding: 0 10px; border-radius: 9px; color: @c-faint; font-size: 12.5px; transition: color .14s, background-color .14s; }
+.drift.roomy .newtab { min-height: 36px; }
+.drift.icons .newtab { min-height: 32px; padding: 0; }
+.drift .newtab:hover { background-color: @c-hover; color: alpha(@ink, .8); }
+.drift .space { min-width: 12px; min-height: 22px; padding: 0 6px; border-radius: 7px; font-size: 11.5px; color: @c-muted; }
+.drift .space:hover { background-color: @c-hover; }
+.drift .space.on { background-color: @c-wash; color: @ink; font-weight: 600; box-shadow: inset 0 -2px @neon; }
+
+/* Menus and questions */
+.drift scrolledwindow.menu { padding: 5px; background-color: @ground; border: 1px solid @hairline; border-radius: 10px; box-shadow: 0 8px 28px alpha(black, .16); }
+.menu button { min-height: 20px; padding: 4px 10px; border-radius: 6px; font-size: 12.5px; }
+.drift .menu button:focus { background-color: @wash; outline: none; }
+.menu separator { min-height: 1px; margin: 5px 10px; background-color: @hairline; }
+.dim-all { background-color: alpha(black, .28); }
+.ask { padding: 18px; background-color: @ground; border: 1px solid @hairline; border-radius: 12px; box-shadow: 0 12px 40px alpha(black, .22); }
+.ask .name { font-size: 14px; font-weight: 600; }
+.ask .pill { padding: 5px 14px; font-size: 12.5px; border-radius: 14px; }
+.find { background-color: @ground; border: 1px solid @hairline; border-radius: 10px; padding: 5px; box-shadow: 0 6px 20px alpha(black, .12); }
+.find text { min-height: 26px; padding: 0 8px; border-radius: 6px; background-color: @wash; }
+.find button { min-width: 26px; min-height: 26px; border-radius: 6px; color: @muted; }
+.drift .find button:hover { background-color: @hover; color: @ink; }
+
+/* Settings */
+.rail { padding: 8px; background-color: alpha(@wash, .45); border-right: 1px solid @hairline; }
+.rail .head { padding: 14px 10px 10px; font-weight: 600; }
+.rail.across { border-right: none; border-bottom: 1px solid @hairline; padding: 8px 8px 6px; }
+.seek { min-height: 26px; padding: 0 9px; border: 1px solid @hairline; border-radius: 8px; background-color: @ground; font-size: 12.5px; color: @ink; }
+.seek:focus-within { border-color: alpha(@ink, .45); }
+.seek .key { font-size: 10.5px; color: @muted; }
+.seek.hunt { min-height: 34px; padding: 0 12px; border-radius: 10px; background-color: @wash; font-size: 13px; }
+.rail separator, .group separator { min-height: 1px; background-color: @hairline; margin: 7px 10px; }
+.drift .pagerow { min-height: 30px; padding: 0 10px; border-radius: 8px; color: @muted; }
+.drift .pagerow:hover { color: alpha(@ink, .85); background-color: @hover; }
+.drift .pagerow.on { color: @ink; font-weight: 500; background-color: @lifted; box-shadow: 0 1px 3px alpha(black, .08); }
+.drift .pagerow:focus-visible, .drift .menu button:focus-visible { outline-offset: -2px; }
+.drift .pagerow.none { opacity: .4; }
+.pagerow .count { font-size: 10.5px; font-weight: 500; padding: 1px 6px; border-radius: 9px; color: @ink; background-color: @ground; }
+.headline { padding: 0 24px 18px; font-size: 17px; font-weight: 600; }
+.body { padding: 2px 16px 28px; }
+.drift .above { font-size: 10.5px; font-weight: 600; letter-spacing: .5px; color: alpha(@ink, .68); padding-left: 2px; }
+.drift .above:hover { color: @ink; }
+.group { border: 1px solid @hairline; border-radius: 11px; background-color: @ground; }
+.group > * { padding: 10px 14px; }
+.group > *:not(:first-child) { border-top: 1px solid @hairline; }
+.setting { transition: background-color .3s; }
+.setting.lit { background-color: @wash; }
+.tile { min-width: 26px; min-height: 26px; border-radius: 7px; background-color: @wash; color: alpha(@ink, .78); }
+.detail, .quiet { font-size: 11.5px; }
+.drift .info { min-width: 16px; min-height: 16px; border-radius: 8px; color: @muted; }
+.drift .info:hover, .drift .info.on { color: @ink; }
+.under { padding-left: 38px; }
+.lesser { font-size: 12px; min-height: 20px; }
+.about .name { font-size: 15px; font-weight: 600; }
+.kindname { font-size: 11.5px; font-weight: 500; color: @muted; padding-left: 2px; }
+.group .command { padding: 9px 14px; }
+
+.drift switch { all: unset; min-width: 30px; min-height: 18px; border-radius: 9px; background-color: @faint; transition: background-color .2s; }
+.drift switch > image { -gtk-icon-size: 0; min-width: 0; opacity: 0; }
+.drift switch > slider { all: unset; min-width: 14px; min-height: 14px; margin: 2px 1px 2px 2px; border-radius: 7px; background-color: @ground; box-shadow: 0 1px 1.5px alpha(black, .18); }
+.drift switch:checked { background-color: @ink; }
+.drift switch:focus-visible { outline: 2px solid @ink; outline-offset: 1px; }
+.drift .pill { padding: 4px 10px; border: 1px solid @hairline; border-radius: 13px; background-color: @ground; font-size: 11.5px; transition: background-color .14s; }
+.drift .pill:hover { background-color: @hover; }
+.drift .pill.filled { background-color: @ink; border-color: transparent; color: @ground; }
+.seg { padding: 2px; border-radius: 9px; background-color: @wash; }
+.seg button { padding: 5px 10px; border-radius: 7px; font-size: 11.5px; color: @muted; transition: background-color .2s; }
+.seg.wide button { padding: 5px 4px; }
+.drift .seg button.on { color: @ink; font-weight: 500; background-color: @thumb; box-shadow: 0 1px 3px alpha(black, .1); }
+.steps { min-height: 22px; padding: 0 1px; border: 1px solid @hairline; border-radius: 12px; }
+.drift .step { min-width: 20px; min-height: 20px; border-radius: 10px; }
+.drift .step:hover { background-color: @hover; }
+.drift .value { min-width: 38px; font-size: 11.5px; border-radius: 6px; }
+.drift scale { all: unset; min-height: 16px; }
+.drift scale trough { all: unset; min-height: 4px; border-radius: 2px; background-color: @faint; }
+.drift scale highlight { all: unset; border-radius: 2px; background-color: @ink; }
+.drift scale slider { all: unset; min-width: 14px; min-height: 14px; margin: -5px 0; border-radius: 7px; background-color: @ground; border: 1px solid @faint; box-shadow: 0 1px 2px alpha(black, .2); }
+.drift scale:focus-visible slider { outline: 2px solid @ink; }
+.drift text.words { min-height: 16px; padding: 7px 10px; border: 1px solid transparent; border-radius: 9px; background-color: @wash; font-size: 12.5px; }
+.drift text.words:focus-within { border-color: alpha(@ink, .45); }
+.saved { padding-right: 6px; border-radius: 9px; background-color: @wash; }
+.drift .entry { padding: 7px 10px; border-radius: 9px; font-size: 12.5px; color: @muted; }
+.drift .entry .strong { color: @ink; }
+.drift .remove { min-width: 20px; min-height: 20px; border-radius: 10px; color: @muted; }
+.drift .remove:hover { color: @ink; background-color: alpha(@ink, .08); }
+.drift .keybox { min-width: 42px; min-height: 22px; padding: 0 10px; border: 1px solid @hairline; border-radius: 7px; font-size: 12px; }
+.drift .keybox:hover, .drift .keybox.on { background-color: @hover; }
+.drift .keybox.on { border-color: alpha(@ink, .4); }
+.drift .keybox.own { font-weight: 600; }
+.shape { padding: 3px; border-radius: 10px; }
+.shape + label { font-size: 11.5px; color: @muted; }
+.on > box > .shape { box-shadow: inset 0 0 0 2px @ink; }
+.on > box > .shape + label { color: @ink; font-weight: 500; }
+.swatch { border-radius: 7px; border: 1px solid @hairline; }
+.drift .dot { min-width: 24px; min-height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px @hairline; }
+.drift .dot.on { box-shadow: 0 0 0 1px @ground, 0 0 0 2.5px @ink; }
+.drift colorbutton > button { min-width: 36px; min-height: 20px; }
+.drift colorswatch { border-radius: 6px; min-width: 34px; min-height: 20px; }
+.knob { font-size: 12px; color: @muted; }
+.mock { border-radius: 12px; border: 1px solid @hairline; background-color: @ground; }
+.mock .side-look { background-color: @ground; border-right: 1px solid @hairline; padding: 10px; }
+.mock .side-look > * { min-width: 48px; min-height: 8px; border-radius: 3px; background-color: alpha(@muted, .35); }
+.mock .smallfield { border: 1px solid @hairline; border-radius: 9px; background-color: @field; font-size: 11px; color: @muted; min-width: 180px; padding: 6px 0; }
+.still, .still * { transition: none; animation: none; }

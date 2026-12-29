@@ -98,7 +98,7 @@ class Drift:
                 return True
             except OSError: return False
         if not until(reach, 20): raise SystemExit("Drift didn't start: " + open(f"{DATA}/stderr.txt").read()[-3000:])
-        if not until(lambda: self.ui("document.querySelectorAll('.tab').length>0"), 20): raise SystemExit("The interface didn't come up")
+        if not until(lambda: self.ui["tabs"], 20): raise SystemExit("The interface didn't come up")
         self.window = until(lambda: self.tool("search", "--pid", str(self.p.pid), "--onlyvisible", "--name", ".").split("\n")[0])
         self.tool("windowmove", self.window, "20", "30", "windowsize", self.window, "1100", "750", "windowfocus", self.window)
         until(lambda: self.state["card"]["w"] + self.state["card"]["x"] == 1092)
@@ -106,7 +106,10 @@ class Drift:
     def ask(self, where, js=""):
         self.s.sendall((json.dumps({"in": where, "js": js}) + "\n").encode())
         return json.loads(self.f.readline())
-    def ui(self, js): return self.ask("ui", js)
+    @property
+    def ui(self): """What the interface shows."""; return self.ask("ui")
+    def place(self, name): """Where a widget is: left, top, width, height."""; return self.ask("find", name)
+    def row(self, n): """The tab in that place, from 0."""; return f"tab-{self.state['tabs'][n]['id']}"
     def page(self, js, of=None):
         """Runs a script in the page in front, or in the one whose address ends as said."""
         self.s.sendall((json.dumps({"in": "page", "js": js, **({"of": of} if of else {})}) + "\n").encode())
@@ -117,7 +120,10 @@ class Drift:
     def tab(self):
         s = self.state
         return next(t for t in s["tabs"] if t["id"] == s["active"])
-    def tell(self, cmd, **data): self.ui(f"post({json.dumps(cmd)},{json.dumps(data)})")
+    def tell(self, cmd, **data):
+        self.s.sendall((json.dumps({"in": "tell", "say": {"cmd": cmd, **data}}) + "\n").encode())
+        said = json.loads(self.f.readline())
+        assert said is True, said
     def key(self, *keys): self.tool("key", "--delay", "30", *keys); time.sleep(.15)
     def type(self, text): self.tool("type", "--delay", "12", text); time.sleep(.15)
     def click(self, x, y, button=1, held=None):
@@ -127,17 +133,17 @@ class Drift:
     def on_page(self, x, y, button=1, held=None):
         c = self.state["card"]
         self.click(c["x"] + x, c["y"] + y, button, held)
-    def on(self, css, button=1):
-        x, y = self.ui(f"(()=>{{const r=document.querySelector({json.dumps(css)}).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}})()")
-        self.click(x, y, button)
+    def on(self, name, button=1):
+        x, y, w, h = until(lambda: self.place(name))
+        self.click(x + w / 2, y + h / 2, button)
     def start(self, url):
         self.key("ctrl+l")
-        until(lambda: self.ui("field.open&&document.activeElement.id=='input'&&document.hasFocus()"))
+        until(lambda: self.ui["open"] and self.ui["focus"])
         self.type(url); self.key("Return")
     def go(self, url):
         self.start(url)
         return until(lambda: not self.tab["loading"] and self.tab["url"].startswith(url if "://" in url else "http"), 12)
-    def toast(self, words): return until(lambda: words in self.ui("$('toast').classList.contains('on')?$('toast').textContent:''"), 6)
+    def toast(self, words): return until(lambda: words in self.ui["toast"], 6)
     def shot(self, name):
         if not SHOTS: return
         time.sleep(1)  # a screen without a graphics card is slow to draw
@@ -173,17 +179,18 @@ def browsing():
     d = Drift("browsing")
     s = d.state
     ok("starts with one empty tab", len(s["tabs"]) == 1 and s["blank"])
-    ok("keys go to the empty tab's field", until(lambda: d.ui("document.activeElement.id=='input'&&document.hasFocus()")))
-    ok("icons are drawn", d.ui("document.fonts.ready.then(()=>document.fonts.check('13px \"Drift Icons\"'))") and d.ui("[...document.fonts].some(f=>f.family.includes('Drift Icons')&&f.status=='loaded')"))
-    ok("no button for what Linux can't do", d.ui("doors.float.node.hidden && getComputedStyle(doors.float.node).display=='none'"))
+    ok("keys go to the empty tab's field", until(lambda: d.ui["focus"]))
+    kids = lambda: [p for p in subprocess.run(["pgrep", "-f", "WebKit(Web|Network)Process"], capture_output=True, text=True).stdout.split() if f"PPid:\t{d.p.pid}\n" in open(f"/proc/{p}/status").read()]
+    ok("no web engine runs for it", not kids(), kids())
+    ok("no button for what Linux can't do", d.place("float") is None and d.place("read"))
     d.shot("home")
-    ok("an address opens", d.go(L + "/one") and d.tab["title"] == "Page /one", d.tab)
+    ok("an address opens", d.go(L + "/one") and until(lambda: d.tab["title"] == "Page /one"), d.tab)
     ok("the page has the keyboard", d.page("document.hasFocus()"))
-    ok("the tab says whose page it is", until(lambda: d.ui("document.querySelector('.tab .site').textContent") == "localhost"))
+    ok("the tab says whose page it is", until(lambda: d.ui["tabs"][0]["shows"] == "localhost"))
     ok("the site's icon comes", until(lambda: (d.tab["icon"] or "").startswith("data:image/png")))
     ok("the privacy signal goes with a typed address, and pages can read it", asked("/one")[0][1].get("Sec-GPC") == "1" and d.page("navigator.globalPrivacyControl") is True)
     d.go(L + "/two")
-    d.on("#helm .door:nth-child(2)")
+    d.on("back")
     ok("Back", until(lambda: d.tab["url"] == L + "/one"))
     d.key("alt+Right")
     ok("Alt+Right goes forward", until(lambda: d.tab["url"] == L + "/two"))
@@ -194,10 +201,10 @@ def browsing():
     d.go(L + "/form"); d.type("hello")
     ok("typing goes to the page", until(lambda: d.page("i.value") == "hello"), d.page("i.value"))
     d.shot("page")
-    d.key("ctrl+l"); until(lambda: d.ui("$('input').value") != "")
-    ok("the field holds the page's address", d.ui("$('input').value") == L + "/form")
-    d.type("one"); ok("history is offered", until(lambda: d.ui("offers.some(o=>o.kind=='history')")))
-    d.key("Escape"); ok("Escape puts the field away", until(lambda: not d.ui("field.open")) and until(lambda: d.page("document.hasFocus()")))
+    d.key("ctrl+l"); until(lambda: d.ui["open"])
+    ok("the field holds the page's address", d.ui["text"] == L + "/form")
+    d.type("one"); ok("history is offered", until(lambda: any(o["kind"] == "history" for o in d.ui["offers"])))
+    d.key("Escape"); ok("Escape puts the field away", until(lambda: not d.ui["open"]) and until(lambda: d.page("document.hasFocus()")))
     d.start(L + "/slow")
     ok("an address on its way isn't shown as the page's", until(lambda: d.tab["loading"]) and d.tab["url"] == L + "/form", d.tab)
     d.key("F5"); ok("F5 stops a page on its way", until(lambda: not d.tab["loading"], 2) and d.tab["url"] == L + "/form", d.tab)
@@ -209,6 +216,8 @@ def browsing():
     d.start("localhost:1/nothing"); ok("nor is one the engine refuses", until(lambda: d.tab["url"].endswith(":1/nothing") and "couldn't be opened" in d.page("document.body.innerText")), d.tab)
     Site.protocol_version = "HTTP/1.0"; late = http.server.ThreadingHTTPServer(("127.0.0.1", shut), Site); threading.Thread(target=late.serve_forever, daemon=True).start()
     d.start(f"localhost:{shut}/nothing"); ok("until it can be", until(lambda: d.tab["title"] == "Page /nothing")); late.shutdown()
+    d.tell("close", id=d.state["active"]); ok("the engine goes once no page is left", until(lambda: d.state["blank"]) and until(lambda: not kids(), 18), kids())
+    ok("and comes back for the next", d.go(L + "/one") and until(lambda: d.tab["title"] == "Page /one" and d.page("document.hasFocus()")))
     ok("quits cleanly", d.quit())
 
 def tabs():
@@ -225,13 +234,13 @@ def tabs():
     d.key("ctrl+shift+t"); ok("Ctrl+Shift+T brings it back", until(lambda: d.tab["url"] == L + "/blank" and len(d.state["tabs"]) == 4))
     d.key("ctrl+1"); ok("Ctrl+1 picks the first", until(lambda: d.tab["url"] == L + "/links"))
     d.key("ctrl+Tab"); ok("Ctrl+Tab the next", until(lambda: d.state["tabs"][1]["id"] == d.state["active"]))
-    d.on("#rows .tab:nth-child(3)"); ok("a click picks a tab", until(lambda: d.state["tabs"][2]["id"] == d.state["active"]))
-    d.on("#rows .tab:nth-child(1)", button=3)
-    ok("a right click opens Drift's menu", until(lambda: not d.ui("$('menus').hidden")))
+    d.on(d.row(2)); ok("a click picks a tab", until(lambda: d.state["tabs"][2]["id"] == d.state["active"]))
+    d.on(d.row(0), button=3)
+    ok("a right click opens Drift's menu", until(lambda: "Pin" in d.ui["menu"]))
     d.shot("menu")
-    d.on("#menu button:first-of-type"); ok("Pin", until(lambda: d.state["tabs"][0]["pinned"]))
+    d.on("menu-pin"); ok("Pin", until(lambda: d.state["tabs"][0]["pinned"]))
     first = d.state["tabs"][1]["id"]
-    a, b = [d.ui(f"(()=>{{const r=document.querySelectorAll('#rows .tab')[{n}].getBoundingClientRect();return [r.left+40,r.top+14]}})()") for n in (0, 2)]
+    a, b = [(x + 40, y + 14) for x, y, *_ in (until(lambda: d.place(d.row(n))) for n in (1, 3))]
     to = lambda x, y: ("mousemove", "--window", d.window, str(int(x)), str(int(y)))
     d.tool(*to(*a), "mousedown", "1")
     for i in range(1, 9): d.tool(*to(a[0], a[1] + (b[1] - a[1]) * i / 8 + 2)); time.sleep(.03)
@@ -256,10 +265,10 @@ def popups():
     d.go(L + "/popups?auto")
     ok("others are refused, and Drift says so", d.toast("Popup blocked") and not asked("/autopop"))
     d.go(L + "/links"); d.on_page(100, 330)
-    ok("another app is only opened after a question", until(lambda: d.ui("$('ask').open&&$('ask-title').textContent") == "Open another app?"))
-    d.key("Escape"); ok("Escape is no", until(lambda: not d.ui("$('ask').open")) and until(lambda: d.page("document.hasFocus()")))
+    ok("another app is only opened after a question", until(lambda: d.ui["ask"] == "Open another app?"))
+    d.key("Escape"); ok("Escape is no", until(lambda: not d.ui["ask"]) and until(lambda: d.page("document.hasFocus()")))
     d.go(L + "/camera"); d.on_page(300, 300)
-    ok("a page has to ask for your location", until(lambda: "your location" in d.ui("$('ask').open?$('ask-title').textContent:''")))
+    ok("a page has to ask for your location", until(lambda: "your location" in (d.ui["ask"] or "")))
     d.shot("ask")
     d.key("Escape"); ok("and takes no for an answer", until(lambda: d.page("said") == "no 1"), d.page("said"))
     d.quit()
@@ -282,9 +291,9 @@ def privacy():
     d.go(L + "/cookie"); d.quit()
     d = Drift("privacy"); d.go(L + "/again")
     ok("cookies are kept", "kept=yes" in asked("/again")[0][1].get("Cookie", ""))
-    d.tell("action", id="clear.cookies"); until(lambda: d.ui("$('ask').open")); time.sleep(.2); d.on("#ask-yes")
+    d.tell("action", id="clear.cookies"); until(lambda: d.ui["ask"]); time.sleep(.2); d.on("ask-yes")
     ok("until they are cleared", d.toast("Cleared") and d.go(L + "/after") and "kept" not in asked("/after")[0][1].get("Cookie", ""))
-    d.tell("action", id="clear.history"); until(lambda: d.ui("$('ask').open")); time.sleep(.2); d.on("#ask-yes")
+    d.tell("action", id="clear.history"); until(lambda: d.ui["ask"]); time.sleep(.2); d.on("ask-yes")
     ok("history can be cleared", until(lambda: open(d.data + "/history.txt").read() == ""))
     ok("the data folder is private", os.stat(d.data).st_mode & 0o777 == 0o700)
     d.quit()
@@ -316,13 +325,20 @@ def tools():
 def settings():
     d = Drift("settings")
     d.go(L + "/one"); d.key("ctrl+comma")
-    ok("Settings opens", until(lambda: d.state["settings"]) and until(lambda: "Settings" in d.ui("$('settings').innerText") or d.ui("$('settings').innerText.length>50")))
-    d.key("ctrl+f"); d.type("zoom"); ok("Ctrl+F there searches the settings", until(lambda: "Page zoom" in d.ui("$('settings').innerText")))
-    d.key("Escape"); d.tell("settings-open"); d.shot("settings")
-    ids = d.ui("prefs.implemented")
+    ok("Settings opens", until(lambda: d.state["settings"]) and until(lambda: "Ask before quitting" in (d.ui["settings"] or "") or len(d.ui["settings"] or "") > 200))
+    d.key("ctrl+f"); d.type("zoom"); ok("Ctrl+F there searches the settings", until(lambda: "Page zoom" in d.ui["settings"]))
+    d.key("Escape"); ok("Escape empties the search, and then leaves", until(lambda: "Page zoom" not in d.ui["settings"]) and (d.key("Escape") or until(lambda: not d.state["settings"])) and until(lambda: d.page("document.hasFocus()")))
+    d.tell("settings-open"); d.shot("settings")
+    ids = d.ui["built"]
     ok("lists only what works here", "look" in ids and not {"window.glass", "float.own"} & set(ids))
     d.tell("settings-open", page="about"); time.sleep(.3)
-    ok("names the engine", "WebKitGTK 2." in d.ui("$('settings').innerText"), d.ui("$('settings').innerText"))
+    ok("names the engine", until(lambda: "WebKitGTK 2." in d.ui["settings"]), d.ui["settings"])
+    for name in ("general", "appearance", "themes", "tabs", "browsing", "privacy", "keyboard"): d.on("page-" + name); d.shot("settings-" + name)
+    d.on("page-general"); d.on("advanced"); d.on("switch-quit.confirm"); ok("a switch switches", until(lambda: json.load(open(d.data + "/settings.json")).get("quit.confirm") is True)); d.on("switch-quit.confirm")
+    d.on("page-keyboard"); d.key("ctrl+f"); d.type("print"); until(lambda: "Print" in d.ui["settings"]); d.key("Escape"); d.on("page-keyboard"); time.sleep(.3)
+    d.on("key-file.newTab"); until(lambda: "Type a shortcut" in d.ui["settings"]); d.key("g"); ok("a shortcut needs Ctrl or Alt", until(lambda: "Add Ctrl or Alt" in d.ui["settings"]))
+    d.key("ctrl+w"); ok("one that is taken says by what", until(lambda: "Used by Close" in d.ui["settings"]) and d.state["settings"]); d.key("ctrl+shift+y")
+    ok("and a free one is kept", until(lambda: json.load(open(d.data + "/settings.json")).get("shortcuts") == {"file.newTab": "Ctrl+Shift+Y"})); d.tell("bind", id="file.newTab", keys=None)
     d.tell("set", key="look", value="dark")
     ok("dark", until(lambda: d.state["dark"]) and until(lambda: d.page("matchMedia('(prefers-color-scheme:dark)').matches")))
     d.key("ctrl+comma"); time.sleep(.3); d.shot("dark")
@@ -332,8 +348,8 @@ def settings():
     ok("icons only", until(lambda: d.state["card"]["x"] == 52)); d.shot("icons")
     d.tell("set", key="sidebar.icons", value=False); d.key("ctrl+s")
     ok("Ctrl+S hides the column", until(lambda: d.state["fold"] == "hidden"))
-    d.click(2, 300); ok("the edge brings it out", until(lambda: d.ui("root.classList.contains('out')"))); time.sleep(.3); d.shot("out")
-    d.click(700, 300); ok("and leaving sends it back", until(lambda: not d.ui("root.classList.contains('out')")))
+    d.click(2, 300); ok("the edge brings it out", until(lambda: d.ui["out"])); time.sleep(.3); d.shot("out")
+    d.click(700, 300); ok("and leaving sends it back", until(lambda: not d.ui["out"]))
     d.key("ctrl+s")
     d.tell("bind", id="view.look", keys="Ctrl+G"); d.key("ctrl+g"); ok("a key can be changed", until(lambda: d.state["dark"])); d.key("ctrl+g")
     d.tell("set", key="keys.singleNavigation", value=True); d.tell("newtab"); until(lambda: d.state["blank"]); d.go(L + "/three")
@@ -354,10 +370,8 @@ def memory():
     kids = subprocess.run(["pgrep", "-f", "WebKitWebProcess"], capture_output=True, text=True).stdout.split()
     mine = [p for p in kids if f"PPid:\t{d.p.pid}\n" in open(f"/proc/{p}/status").read()]
     n = len(asked("/one"))
-    for p in mine[1:]: os.kill(int(p), signal.SIGKILL)
+    for p in mine: os.kill(int(p), signal.SIGKILL)
     ok("a crashed page loads again", until(lambda: len(asked("/one")) > n) and until(lambda: d.page("location.pathname") == "/one"))
-    os.kill(int(mine[0]), signal.SIGKILL)
-    time.sleep(1); ok("so does a crashed interface", until(lambda: d.ui("document.querySelectorAll('.tab').length") == len(d.state["tabs"]), 10))
     d.quit()
 
 def https():
@@ -369,7 +383,7 @@ def https():
     D = f"http://drift-test.example:{PORT}"
     d.go(D + "/plain")
     ok("a site without https opens as asked", until(lambda: d.tab["title"] == "Page /plain") and d.tab["url"] == D + "/plain", d.tab)
-    ok("and says it isn't secure", until(lambda: d.ui("document.querySelector('.tab .site').textContent") == "Not secure: drift-test.example"))
+    ok("and says it isn't secure", until(lambda: d.ui["tabs"][0]["shows"] == "Not secure: drift-test.example"))
     cert = DATA + "/cert.pem"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", cert, "-out", DATA + "/c.pem", "-days", "2", "-subj", "/CN=drift-test.example"], capture_output=True, check=True)
     open(cert, "a").write(open(DATA + "/c.pem").read())
@@ -429,13 +443,13 @@ def split():
     ok("and goes back to its tile", until(lambda: not d.state["fullscreen"] and len(d.state["tiles"]) == 2 and near(d.page("innerWidth", "/full"), d.tile("full")["w"])), d.state["tiles"])
     kids = [p for p in subprocess.run(["pgrep", "-f", "WebKitWebProcess"], capture_output=True, text=True).stdout.split() if f"PPid:\t{d.p.pid}\n" in open(f"/proc/{p}/status").read()]
     n = len(asked("/full")), len(asked("/form"))
-    for p in kids[1:]: os.kill(int(p), signal.SIGKILL)
+    for p in kids: os.kill(int(p), signal.SIGKILL)
     ok("crashed tiles load again where they were", until(lambda: len(asked("/full")) > n[0] and len(asked("/form")) > n[1]) and len(d.state["tiles"]) == 2 and sound(d))
     until(lambda: d.page("location.pathname", "/form") == "/form"); d.tell("activate", id=d.id("full")); d.key("ctrl+w"); time.sleep(.3)
     d.do("tiles.open"); d.do("tiles.open"); s = d.state
     ok("an empty tile asks where to go, and isn't split again", len(s["tiles"]) == 2 and s["blank"] and near(s["card"]["w"], s["tiles"][1]["w"])); d.shot("empty-tile")
     f = d.tile("form"); d.click(*centre(f)); d.key("ctrl+l"); time.sleep(.3)
-    ok("the field is in the tile you're on", until(lambda: d.ui("(()=>{const r=$('input').getBoundingClientRect();return r.left})()") >= f["x"] and d.ui("$('input').getBoundingClientRect().right") <= f["x"] + f["w"]))
+    ok("the field is in the tile you're on", until(lambda: d.place("input") and d.place("input")[0] >= f["x"] and sum(d.place("input")[::2]) <= f["x"] + f["w"]))
     d.quit()
 
 def moving():
@@ -454,13 +468,13 @@ def moving():
     d.key("ctrl+alt+shift+Right"); ok("Ctrl+Alt+Shift+Right swaps", until(lambda: d.tile("one")["x"] > a) and sound(d))
     before = d.state["tiles"]; one, two = d.tile("one"), next(t for t in before if t["id"] != d.id("one"))
     d.drag(one["x"] + one["w"] / 2, one["y"] + 6, *centre(two), drop=False)
-    ok("a handle carries its page, and shows where it would land", until(lambda: not d.ui("$('hint').hidden"))); d.shot("carry")
+    ok("a handle carries its page, and shows where it would land", until(lambda: d.ui["hint"])); d.shot("carry")
     d.tool("mouseup", "1"); time.sleep(.4)
     ok("dropped on the middle of another they change places", near(d.tile("one")["x"], two["x"]) and near(d.tile("one")["w"], two["w"]), d.state["tiles"])
     one = d.tile("one"); other = next(t for t in d.state["tiles"] if t["id"] != one["id"]); was = d.state["tiles"]
     d.drag(one["x"] + one["w"] / 2, one["y"] + 6, *centre(other), drop=False); d.key("Escape"); d.tool("mouseup", "1"); time.sleep(.3)
-    ok("Escape lets go", d.state["tiles"] == was and d.ui("$('hint').hidden"))
-    d.click(one["x"] + one["w"] / 2, one["y"] + 6); ok("a click on a handle opens its menu", until(lambda: "Take out of the tiles" in d.ui("$('menu').innerText"))); d.shot("tile-menu"); d.key("Escape")
+    ok("Escape lets go", d.state["tiles"] == was and not d.ui["hint"])
+    d.click(one["x"] + one["w"] / 2, one["y"] + 6); ok("a click on a handle opens its menu", until(lambda: "Take out of the tiles" in d.ui["menu"])); d.shot("tile-menu"); d.key("Escape")
     d.drag(*centre(one), other["x"] + other["w"] / 2, other["y"] + 20, held="alt")
     ok("Alt and the mouse move a page from anywhere in it", d.tile("one")["y"] < d.tile(next(n for n in ("two", "three") if d.id(n) == other["id"]))["y"] and sound(d), d.state["tiles"])
     d.do("tiles.big"); ok("one can fill the window", len(d.state["tiles"]) == 1 and near(d.state["card"]["w"], d.state["area"]["w"])); d.do("tiles.big")
@@ -475,7 +489,7 @@ def moving():
     ok("Alt and the right button change its size", h["w"] < g["w"] - 30 and h["h"] < g["h"] - 20, [g, h])
     d.tell("activate", id=d.id("one")); d.do("tiles.lift"); ok("and it comes down again", not d.tile("one")["float"] and sound(d))
     d.do("tiles.leave"); ok("a page leaves the tiles", d.state["tiles"] == [] and d.tab["url"] == L + "/one")
-    row = d.ui(f"(()=>{{const r=document.querySelector('.tab[data-id=\"{d.id('two')}\"]').getBoundingClientRect();return [r.left+40,r.top+14]}})()")
+    row = d.place(f"tab-{d.id('two')}"); row = row[0] + 40, row[1] + 14
     a = d.state["area"]; d.do("tiles.leave"); d.tell("activate", id=d.id("two")); d.do("tiles.leave"); d.tell("activate", id=d.id("one")); time.sleep(.3)
     d.drag(*row, a["x"] + a["w"] - 40, a["y"] + a["h"] / 2, steps=14)
     ok("a tab pulled over the page becomes a tile there", len(d.state["tiles"]) == 2 and d.tile("two")["x"] > d.tile("one")["x"], d.state["tiles"])
@@ -514,9 +528,9 @@ def spaces():
     d.key("alt+n"); ok("a new one starts empty", until(lambda: d.state["space"] == 2 and d.state["blank"]))
     d.key("alt+1"); ok("and goes when left empty", until(lambda: d.state["spaces"] == [1, 3]))
     d.key("alt+shift+3"); ok("Alt+Shift+3 takes the tab along", until(lambda: d.state["space"] == 3 and "one" in urls()), urls())
-    d.on(".space:nth-child(1)"); ok("a click on its number goes there", until(lambda: d.state["space"] == 1 and urls() == ["two"]))
-    d.key("ctrl+shift+a"); d.tell("field-open", mode="tabs"); d.type("four"); until(lambda: d.ui("offers.length") == 1)
-    ok("search finds tabs in all of them", d.ui("offers[0].sub").startswith("Workspace 3")); d.key("Return"); ok("and goes there", until(lambda: d.state["space"] == 3 and d.tab["url"].endswith("/four")))
+    d.on("space-1"); ok("a click on its number goes there", until(lambda: d.state["space"] == 1 and urls() == ["two"]))
+    d.key("ctrl+shift+a"); d.tell("field-open", mode="tabs"); d.type("four"); until(lambda: len(d.ui["offers"]) == 1)
+    ok("search finds tabs in all of them", d.ui["offers"][0]["sub"].startswith("Workspace 3")); d.key("Return"); ok("and goes there", until(lambda: d.state["space"] == 3 and d.tab["url"].endswith("/four")))
     d.quit(); d = Drift("spaces"); ok("they come back after a restart", d.state["space"] == 3 and d.state["spaces"] == [1, 3])
     for _ in range(4): d.key("ctrl+w")
     ok("closing the last tab of one goes to another", until(lambda: d.state["space"] == 1 and d.state["spaces"] == [1]) and d.p.poll() is None, d.state["spaces"])
@@ -526,7 +540,7 @@ def private():
     os.makedirs(DATA + "/private-files")
     d = Drift("private", settings={"downloads": DATA + "/private-files", "tabs.sleep": False})
     d.go(L + "/one"); d.page("(localStorage.x='mine','')")
-    d.key("ctrl+shift+n"); until(lambda: d.state["private"]); ok("an empty private tab says so", until(lambda: d.ui("input.placeholder").startswith("Private")))
+    d.key("ctrl+shift+n"); until(lambda: d.state["private"]); ok("an empty private tab says so", until(lambda: d.ui["prompt"].startswith("Private")))
     d.go(L + "/cookie?secret"); d.shot("private")
     ok("a private tab says so", d.tab["private"] and d.tool("getwindowname", d.window).endswith("(private)"), d.tool("getwindowname", d.window))
     d.page("(localStorage.x='secret','')"); d.go(L + "/secret2")
@@ -552,13 +566,13 @@ def extras():
     os.makedirs(files)
     d = Drift("extras", settings={"downloads": files})
     d.go(L + "/one"); d.key("ctrl+shift+d"); ok("Ctrl+Shift+D bookmarks a page", d.toast("Bookmarked") and d.state["marked"])
-    d.go(L + "/two"); d.key("ctrl+l"); d.type("one"); ok("bookmarks come first when you type", until(lambda: d.ui("offers[0]?.kind") == "bookmark"), d.ui("offers")); d.key("Escape")
-    d.key("ctrl+shift+o"); until(lambda: d.ui("offers.length") == 1); d.shot("bookmarks"); d.key("Return"); ok("the list opens them", until(lambda: d.tab["url"] == L + "/one"))
-    d.key("F1"); ok("F1 lists every command", until(lambda: d.ui("field.mode") == "commands" and d.ui("offers.length") > 50), d.ui("offers.length")); d.shot("commands")
-    ok("but none Linux can't do", not any(o["id"] == "view.float" for o in d.ui("offers")))
-    d.type("grid"); d.key("ctrl+a"); d.type("mute"); until(lambda: d.ui("offers.length") == 1); d.key("Return")
+    d.go(L + "/two"); d.key("ctrl+l"); d.type("one"); ok("bookmarks come first when you type", until(lambda: d.ui["offers"] and d.ui["offers"][0]["kind"] == "bookmark"), d.ui["offers"]); d.key("Escape")
+    d.key("ctrl+shift+o"); until(lambda: len(d.ui["offers"]) == 1); d.shot("bookmarks"); d.key("Return"); ok("the list opens them", until(lambda: d.tab["url"] == L + "/one"))
+    d.key("F1"); ok("F1 lists every command", until(lambda: d.ui["mode"] == "commands" and len(d.ui["offers"]) > 50), len(d.ui["offers"])); d.shot("commands")
+    ok("but none Linux can't do", not any(o["id"] == "view.float" for o in d.ui["offers"]))
+    d.type("grid"); d.key("ctrl+a"); d.type("mute"); until(lambda: len(d.ui["offers"]) == 1); d.key("Return")
     ok("Enter does what is picked", until(lambda: d.tab["muted"])); d.key("ctrl+m"); ok("Ctrl+M undoes it", until(lambda: not d.tab["muted"]))
-    d.go(L + "/noise"); d.on_page(200, 200); ok("a tab with sound says so", until(lambda: d.tab["audible"], 10) and until(lambda: d.ui("document.querySelectorAll('.tab.audible').length") == 1), d.page("said")); d.shot("sound")
+    d.go(L + "/noise"); d.on_page(200, 200); ok("a tab with sound says so", until(lambda: d.tab["audible"], 10) and until(lambda: sum(t["sound"] for t in d.ui["tabs"]) == 1), d.page("said")); d.shot("sound")
     d.go(L + "/one"); d.key("ctrl+shift+s"); ok("a picture of the whole page", d.toast("Saved localhost") , os.listdir(files) if os.path.exists(files) else None)
     shot = [f for f in os.listdir(files) if f.endswith(".png")]; data = open(f"{files}/{shot[0]}", "rb").read() if shot else bytes(24)
     ok("all of it, down to the end", struct.unpack(">I", data[20:24])[0] >= 3000, struct.unpack(">II", data[16:24]))

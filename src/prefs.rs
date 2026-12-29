@@ -188,6 +188,7 @@ impl Prefs {
         self.saver.write(self.file.clone(), format!("{:#}", Value::Object(all)).into_bytes());
     }
 
+    #[cfg_attr(target_os = "linux", allow(dead_code))]
     pub fn default_of(key: &str) -> Option<Value> {
         entry(key).map(|_| default(key))
     }

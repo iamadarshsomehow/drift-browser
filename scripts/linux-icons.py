@@ -1,14 +1,17 @@
-"""Makes assets/icons-linux.woff2: the icons the interface uses, under the codes Windows' own icon font gives them.
+"""Makes assets/icons-linux.txt: the outlines of the icons the interface uses, one a line, under the codes Windows' own icon
+font gives them, 500 units to a side.
 
 Windows brings Segoe Fluent Icons along; Linux has no such font, and that one may not be handed on. These are Microsoft's
 Fluent UI System Icons, under the MIT licence. Only needed when the interface starts using another icon:
 
     npm pack @fluentui/react-icons && tar xzf fluentui-react-icons-*.tgz
-    pip install fonttools brotli
+    pip install fonttools
     python3 scripts/linux-icons.py package/lib/utils/fonts
 """
 import json, os, re, sys
-from fontTools import subset
+from fontTools.misc.transform import Transform
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,13 +45,12 @@ for code, name in ICONS.items():
     found = next((names[f"{long}{size}Regular"] for size in (16, 20, 24) if f"{long}{size}Regular" in names), None)
     if found is None: sys.exit(f"There is no icon called {name}")
     chosen[int(code, 16)] = glyphs[found]
-for table in font["cmap"].tables: table.cmap = dict(chosen) if table.isUnicode() else {}
-options = subset.Options()
-options.layout_features, options.name_IDs, options.notdef_outline = [], [0, 1, 2, 13, 14], False
-cut = subset.Subsetter(options)
-cut.populate(unicodes=list(chosen))
-cut.subset(font)
-font.flavor = "woff2"
-out = f"{ROOT}/assets/icons-linux.woff2"
-font.save(out)
+size, drawn, lines = font["head"].unitsPerEm, font.getGlyphSet(), []
+for code, glyph in sorted(chosen.items()):
+    # Fonts count upwards from the line of writing, a screen downwards from its top.
+    pen = SVGPathPen(drawn, lambda n: f"{n:.0f}")
+    drawn[glyph].draw(TransformPen(pen, Transform(500 / size, 0, 0, -500 / size, 0, 500 * font["hhea"].ascent / size)))
+    lines.append(f"{code:X} {pen.getCommands()}\n")
+out = f"{ROOT}/assets/icons-linux.txt"
+open(out, "w").writelines(lines)
 print(out, os.path.getsize(out), "bytes,", len(chosen), "icons")

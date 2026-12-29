@@ -1,12 +1,16 @@
 //! The browser itself on Linux: tabs, commands, what WebKitGTK reports, and what the settings do.
-//! It says and hears the same messages as the Windows host, so both have one interface.
+//! It says and hears the same messages as the Windows host, though the interface that answers is another one.
 
 mod tiling;
 
 use super::{
     after, blocker, close_window, later, later_free, now,
+    keynames::name_of,
     suggest::Suggest,
-    view::{name_of, Frame, UiView},
+    ui::{
+        parts::{placed, Frame},
+        Ui,
+    },
 };
 use crate::{
     address,
@@ -29,13 +33,11 @@ use std::{
 use webkit::prelude::*;
 
 const FRAME: Duration = Duration::from_millis(16);
-
-/// What stands in for WebView2's messages, and the icons Windows has a font for.
-const SHIM: &str = "window.chrome={webview:{postMessage:m=>webkit.messageHandlers.drift.postMessage(JSON.stringify(m)),addEventListener:(_,f)=>{window.driftHost=data=>f({data})}}};";
-const ICONS: &[u8] = include_bytes!("../../assets/icons-linux.woff2");
+/// How many seconds the engine stays after the last page.
+const REST: f64 = 12.0;
 
 /// The shared settings with the words that differ here.
-fn settings() -> Value {
+pub fn settings() -> Value {
     let mut all: Value = serde_json::from_str(include_str!("../../data/settings.json")).unwrap_or_default();
     let ours: Value = serde_json::from_str(include_str!("../../data/settings-linux.json")).unwrap_or_default();
     let words = |id: &Value| ours["items"].as_array()?.iter().find(|w| w["id"] == *id)?.as_object();
@@ -47,23 +49,14 @@ fn settings() -> Value {
     all
 }
 
-fn page() -> String {
-    let font = glib::base64_encode(ICONS);
-    let style = format!("<style>@font-face{{font-family:'Drift Icons';src:url(data:font/woff2;base64,{font})}}i{{font-family:'Drift Icons'}}body{{font-family:system-ui,sans-serif}}</style></head>");
-    crate::page(&settings().to_string()).replacen("default-src 'none';", "default-src 'none'; font-src data:;", 1).replacen("connect-src https:;", "", 1).replacen("</head>", &style, 1)
-}
-
 /// What the interface may ask for. Anything else is dropped.
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "kebab-case")]
-enum Cmd {
-    Ready,
-    Regions { rects: Vec<Rect> },
+pub enum Cmd {
     Activate { id: u32 },
     Close { id: u32 },
     Newtab,
     Move { id: u32, to: usize },
-    Pin { id: u32 },
     Tabmenu { id: u32, x: f64, y: f64 },
     MenuPick { token: u32, id: Option<String> },
     Answer { token: u32, yes: bool },
@@ -82,13 +75,10 @@ enum Cmd {
     /// The column's edge being pulled. It is kept once it is let go.
     Width { w: f64, #[serde(default)] done: bool },
     Set { key: String, value: Value },
-    Reset { key: String },
     Action { id: String },
     Bind { id: String, keys: Option<String> },
-    Recording { on: bool },
     SettingsOpen { #[serde(default)] page: Option<String> },
     SettingsClose,
-    FocusPage,
     /// A command by its name, from the list of them.
     Run { id: String },
     Mute { id: u32 },
@@ -97,9 +87,10 @@ enum Cmd {
     TileFocus { id: u32 },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Mode {
+pub enum Mode {
+    #[default]
     Address,
     Tabs,
     History,
@@ -193,7 +184,7 @@ impl Tab {
 /// The bar that finds words in a page. WebKitGTK brings none.
 struct Find {
     bar: gtk::Box,
-    words: gtk::Entry,
+    words: gtk::Text,
     count: gtk::Label,
 }
 
@@ -208,10 +199,14 @@ pub struct App {
     card: gtk::Box,
     /// Over everything, but only there for the pointer while that is on a border between tiles.
     veil: gtk::Box,
-    ui: UiView,
+    pub ui: Ui,
     find: Find,
     css: gtk::CssProvider,
-    network: webkit::NetworkSession,
+    /// What pages load through. There is none, and no web engine, until a page needs one.
+    network: Option<webkit::NetworkSession>,
+    cache: PathBuf,
+    /// Since when nothing has needed the engine.
+    idle: Option<Instant>,
     /// What private tabs share, kept in memory and gone with the last of them.
     private: Option<webkit::NetworkSession>,
 
@@ -224,8 +219,6 @@ pub struct App {
     desktop_dark: bool,
     portal: Option<gio::DBusProxy>,
 
-    ui_ready: bool,
-    ui_crashed: Option<Instant>,
     views: u32,
 
     tabs: Vec<Tab>,
@@ -237,6 +230,7 @@ pub struct App {
     parked: Vec<(webkit::WebView, Rc<Cell<u32>>)>,
 
     blocker: Option<webkit::UserContentFilter>,
+    blocker_asked: bool,
     /// Pages wait for the ad blocker, so the first one is covered too.
     blocker_done: bool,
     /// Hosts that turned out to have no https, until Drift closes.
@@ -249,7 +243,6 @@ pub struct App {
     field: Option<Mode>,
     /// The open field makes a new tab instead of moving this one.
     field_new: bool,
-    recording: bool,
     menu: Option<(u32, u32)>,
     question: Option<(u32, Question)>,
     tokens: u32,
@@ -268,7 +261,7 @@ pub struct App {
     space: u8,
     carry: Option<tiling::Carry>,
     /// Where the pointer was last, whether a button was down, and which page it was over.
-    pointer: (f64, f64),
+    pub pointer: (f64, f64),
     pressed: bool,
     hovering: Option<u32>,
     border_press: Option<Instant>,
@@ -306,38 +299,19 @@ impl App {
     pub fn new(app: &gtk::Application, folder: PathBuf, cache: PathBuf, downloads: String) -> Self {
         let saver = Saver::default();
         let prefs = Prefs::load(folder.join("settings.json"), downloads, saver.clone());
-        let network = webkit::NetworkSession::new(Some(&folder.join("web").to_string_lossy()), Some(&cache.to_string_lossy()));
-        if let Some(cookies) = network.cookie_manager() {
-            cookies.set_persistent_storage(&folder.join("cookies.sqlite").to_string_lossy(), webkit::CookiePersistentStorage::Sqlite);
-        }
-        if let Some(data) = network.website_data_manager() {
-            data.set_favicons_enabled(true);
-        }
-
-        let content = webkit::UserContentManager::new();
-        content.register_script_message_handler("drift", None);
-        content.connect_script_message_received(Some("drift"), |_, message| {
-            let message = message.to_str().to_string();
-            later(move |a| match serde_json::from_str(&message) {
-                Ok(cmd) => a.command(cmd),
-                Err(e) => a.log("message", e),
-            });
-        });
-        content.add_script(&webkit::UserScript::new(SHIM, webkit::UserContentInjectedFrames::TopFrame, webkit::UserScriptInjectionTime::Start, &[], &[]));
-        let ui = UiView::new(&network, &content);
-
         let ground = gtk::DrawingArea::new();
         let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
         card.add_css_class("card");
         let pages = gtk::Overlay::new();
-        pages.connect_get_child_position(|_, child| child.downcast_ref::<Frame>().map(Frame::place));
+        pages.connect_get_child_position(|_, child| placed(child));
         let veil = gtk::Box::builder().can_target(false).build();
-        let find = Find { bar: gtk::Box::new(gtk::Orientation::Horizontal, 4), words: gtk::Entry::new(), count: gtk::Label::new(None) };
+        let find = Find { bar: gtk::Box::new(gtk::Orientation::Horizontal, 4), words: gtk::Text::new(), count: gtk::Label::new(None) };
         let layers = gtk::Overlay::new();
         layers.set_child(Some(&ground));
         layers.add_overlay(&card);
         layers.add_overlay(&pages);
-        layers.add_overlay(&ui);
+        layers.connect_get_child_position(|_, child| placed(child));
+        let ui = Ui::new(&layers, &pages);
         layers.add_overlay(&find.bar);
         layers.add_overlay(&veil);
         // Before anyone else: pages are moved, and borders pulled, over the heads of the views.
@@ -373,7 +347,9 @@ impl App {
             ui,
             find,
             css: gtk::CssProvider::new(),
-            network,
+            network: None,
+            cache,
+            idle: None,
             private: None,
             keys: Shortcuts::load(&prefs.shortcuts),
             store: Store::load(folder.clone(), saver.clone()),
@@ -382,8 +358,6 @@ impl App {
             saver,
             desktop_dark: false,
             portal: None,
-            ui_ready: false,
-            ui_crashed: None,
             views: 0,
             tabs: vec![],
             active: 0,
@@ -392,6 +366,7 @@ impl App {
             closed: vec![],
             parked: vec![],
             blocker: None,
+            blocker_asked: false,
             blocker_done: false,
             http_only: HashSet::new(),
             allowed: HashMap::new(),
@@ -399,7 +374,6 @@ impl App {
             settings: false,
             field: None,
             field_new: false,
-            recording: false,
             menu: None,
             question: None,
             tokens: 0,
@@ -469,12 +443,10 @@ impl App {
         }
         self.watch_desktop();
         self.dress();
-        self.engine_settings();
         self.set_up_window();
-        self.set_up_ui();
         self.set_up_find();
-        hear_downloads(&self.network);
-        self.load_blocker();
+        self.send(self.prefs.message());
+        self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
         self.activate(first);
         fn tick() {
             // The tests' fast clock makes half an hour pass in three seconds.
@@ -524,8 +496,8 @@ impl App {
         self.window.add_controller(keys);
 
         let clicks = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
-        clicks.connect_pressed(|gesture, _, _, _| {
-            _ = now(|a| a.press = Some(Instant::now()));
+        clicks.connect_pressed(|gesture, _, x, y| {
+            _ = now(|a| if a.over(x, y).is_some() { a.press = Some(Instant::now()) });
             // The side buttons.
             let by = match gesture.current_button() {
                 8 => "tabs.back",
@@ -550,47 +522,6 @@ impl App {
             glib::Propagation::Stop
         });
         self.pages.add_controller(wheel);
-    }
-
-    fn set_up_ui(&self) {
-        let ui = &self.ui;
-        ui.set_background_color(&gdk::RGBA::TRANSPARENT);
-        if let Some(s) = webkit::prelude::WebViewExt::settings(ui) {
-            s.set_enable_developer_extras(cfg!(feature = "test-door"));
-            s.set_enable_back_forward_navigation_gestures(false);
-            // A column and a field need no graphics card, and what it takes to use one is most of the memory Drift would need.
-            s.set_hardware_acceleration_policy(webkit::HardwareAccelerationPolicy::Never);
-        }
-        // It draws the one page it was given and can never leave it.
-        ui.connect_decide_policy(|_, decision, kind| {
-            let to = decision.downcast_ref::<webkit::NavigationPolicyDecision>().and_then(|d| d.navigation_action()).and_then(|a| a.request()).map(|r| text(r.uri()));
-            let stays = kind == webkit::PolicyDecisionType::NavigationAction && to.is_none_or(|u| u == "about:blank");
-            if stays { decision.use_() } else { decision.ignore() }
-            true
-        });
-        ui.connect_create(|_, _| None);
-        ui.connect_permission_request(|_, request| {
-            request.deny();
-            true
-        });
-        ui.connect_context_menu(|_, menu, hit| {
-            for item in menu.items() {
-                if item.stock_action() == webkit::ContextMenuAction::InspectElement {
-                    menu.remove(&item);
-                }
-            }
-            !hit.context_is_editable()
-        });
-        ui.connect_web_process_terminated(|_, _| {
-            later(|a| {
-                (a.ui_ready, a.question, a.menu) = (false, None, None);
-                a.log("interface", "its process ended");
-                // One that dies at once again gets some time in between.
-                let wait = if seconds_since(a.ui_crashed.replace(Instant::now())) > 5.0 { 0 } else { 5000 };
-                after(wait, |a| a.ui.load_html(&page(), None));
-            })
-        });
-        ui.load_html(&page(), None);
     }
 
     /// Whether the desktop wants things dark, now and whenever that changes.
@@ -628,10 +559,52 @@ impl App {
         });
     }
 
+    /// What ordinary pages load through. The first one brings the engine up.
+    fn network(&mut self) -> webkit::NetworkSession {
+        self.idle = None;
+        if let Some(network) = &self.network {
+            return network.clone();
+        }
+        let network = webkit::NetworkSession::new(Some(&self.folder.join("web").to_string_lossy()), Some(&self.cache.to_string_lossy()));
+        if let Some(cookies) = network.cookie_manager() {
+            cookies.set_persistent_storage(&self.folder.join("cookies.sqlite").to_string_lossy(), webkit::CookiePersistentStorage::Sqlite);
+        }
+        if let Some(data) = network.website_data_manager() {
+            data.set_favicons_enabled(true);
+        }
+        hear_downloads(&network);
+        self.network = Some(network.clone());
+        self.engine_settings();
+        network
+    }
+
+    /// With no page left for a while, the engine goes and gives its memory back.
+    fn rest(&mut self) {
+        if self.network.is_none() || self.private.is_some() || !self.parked.is_empty() || self.tabs.iter().any(|t| t.view.is_some()) {
+            self.idle = None;
+            return;
+        }
+        if self.idle.is_none() {
+            self.idle = Some(Instant::now());
+            after((REST * 1000.0) as u64 + 100, |a| a.rest());
+        } else if seconds_since(self.idle) >= REST {
+            // WebKit keeps the last page's process for a page to come, and that keeps the rest. Clearing what is in memory ends it.
+            let Some(data) = self.network.as_ref().and_then(|n| n.website_data_manager()) else { return };
+            data.clear(webkit::WebsiteDataTypes::MEMORY_CACHE, glib::TimeSpan(0), gio::Cancellable::NONE, |_| {
+                // Unless a page has come up meanwhile.
+                later(|a| {
+                    if a.idle.take().is_some() && a.tabs.iter().all(|t| t.view.is_none()) {
+                        a.network = None;
+                    }
+                })
+            });
+        }
+    }
+
     /// Settings the engine keeps for every page at once.
     fn engine_settings(&self) {
         let strict = !self.prefs.on("sites.keep");
-        for (network, strict) in [(Some(&self.network), strict), (self.private.as_ref(), true)] {
+        for (network, strict) in [(self.network.as_ref(), strict), (self.private.as_ref(), true)] {
             let Some(network) = network else { continue };
             // Its tracking prevention is always on; strict refuses every cookie of a site inside another.
             network.set_itp_enabled(true);
@@ -658,7 +631,10 @@ impl App {
 
     // ---------- Ad blocking ----------
 
-    fn load_blocker(&self) {
+    fn load_blocker(&mut self) {
+        if std::mem::replace(&mut self.blocker_asked, true) {
+            return;
+        }
         blocker::load(&self.folder.join("filters"), |made| {
             later(move |a| {
                 match made {
@@ -942,8 +918,7 @@ impl App {
     /// Closes the window, after a question if there is a reason to ask one.
     fn close_asked(&mut self) {
         let busy = self.parked.iter().map(|p| &p.1).chain(self.tabs.iter().map(|t| &t.files)).any(|f| f.get() > 0);
-        // An interface that is down can't ask.
-        if !self.ui_ready || !busy && !self.prefs.on("quit.confirm") {
+        if !busy && !self.prefs.on("quit.confirm") {
             return close_window();
         }
         self.present();
@@ -1187,6 +1162,7 @@ impl App {
     fn make_view(&mut self, id: u32, opener: Option<&webkit::WebView>) -> webkit::WebView {
         self.views += 1;
         let number = self.views;
+        self.load_blocker();
         let content = webkit::UserContentManager::new();
         let s = webkit::Settings::new();
         s.set_enable_developer_extras(true);
@@ -1200,11 +1176,11 @@ impl App {
             Some(opener) => builder.related_view(opener).build(),
             None => {
                 let private = self.tab(id).is_some_and(|t| t.private);
-                builder.network_session(&if private { self.private_network() } else { self.network.clone() }).build()
+                builder.network_session(&if private { self.private_network() } else { self.network() }).build()
             }
         };
         self.set_up_page(&view, &content, id, number);
-        let frame = Frame::around(&view);
+        let frame = Frame::around(&view, "card");
         self.pages.add_overlay(&frame);
         let t = self.tab_mut(id);
         (t.view, t.frame, t.number) = (Some(view.clone()), Some(frame), number);
@@ -1615,7 +1591,7 @@ impl App {
             Some(true) => request.allow(),
             Some(false) => request.deny(),
             // A page that isn't in front, or that asks over another question, is refused for now.
-            None if id != self.active || self.question.is_some() || !self.ui_ready => request.deny(),
+            None if id != self.active || self.question.is_some() => request.deny(),
             None => self.ask(Question::Allow(request, host.clone(), what), &format!("Let {host} use {what}?"), if private { "A private tab asks each time." } else { "Drift asks once, and forgets the answer when it closes." }, "Allow"),
         }
     }
@@ -2090,22 +2066,11 @@ impl App {
 
     // ---------- Commands ----------
 
-    fn command(&mut self, cmd: Cmd) {
+    pub fn command(&mut self, cmd: Cmd) {
         if self.tabs.is_empty() {
             return;
         }
         match cmd {
-            Cmd::Ready => {
-                self.ui_ready = true;
-                self.ui.set_regions(vec![]);
-                self.send(self.prefs.message());
-                self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
-                self.dirty = true;
-                self.sent = Instant::now() - FRAME;
-                self.flush();
-                self.focus_now();
-            }
-            Cmd::Regions { rects } => self.ui.set_regions(rects.into_iter().take(500).collect()),
             Cmd::Activate { id } => self.activate(id),
             Cmd::Close { id } => {
                 self.close(id);
@@ -2116,7 +2081,6 @@ impl App {
                 self.move_tab(id, to);
                 self.focus_now();
             }
-            Cmd::Pin { id } => self.pin(id),
             Cmd::Tabmenu { id, x, y } => self.tab_menu(id, x, y),
             Cmd::MenuPick { token, id } => self.menu_picked(token, id),
             Cmd::Answer { token, yes } => self.answered(token, yes),
@@ -2141,11 +2105,6 @@ impl App {
                 self.layout();
             }
             Cmd::Set { key, value } => self.set(&key, value),
-            Cmd::Reset { key } => {
-                if let Some(value) = Prefs::default_of(&key) {
-                    self.set(&key, value);
-                }
-            }
             Cmd::Action { id } => self.action(&id),
             Cmd::Bind { id, keys } => {
                 match self.keys.bind(&id, keys.as_deref()) {
@@ -2160,15 +2119,12 @@ impl App {
                 }
                 self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
             }
-            Cmd::Recording { on } => self.recording = on,
             Cmd::SettingsOpen { page } => self.open_settings(page),
             Cmd::SettingsClose => {
                 self.settings = false;
-                self.recording = false;
                 self.dirty = true;
                 self.focus_now();
             }
-            Cmd::FocusPage => self.focus_now(),
             Cmd::Run { id } => {
                 self.close_field();
                 if id != "app.commands" {
@@ -2279,11 +2235,13 @@ impl App {
         let repeat = self.held.replace(code) == Some(code);
         let focused = gtk::prelude::GtkWindowExt::focus(&self.window);
         let on = |w: &gtk::Widget| focused.as_ref().is_some_and(|f| f == w || f.is_ancestor(w));
-        let (in_page, in_find) = (on(self.pages.upcast_ref()), on(self.find.bar.upcast_ref()));
-        if self.recording && !in_page && !in_find {
-            return false;
-        }
+        let in_page = self.tabs.iter().filter_map(|t| t.frame.as_ref()).any(|f| on(f.upcast_ref()));
+        let in_find = on(self.find.bar.upcast_ref());
         let Some(name) = name_of(key, code) else { return false };
+        if self.ui.recording() {
+            later(move |a| if !repeat { a.ui.record(&name, state) });
+            return true;
+        }
         let combo = Combo::new(state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK), state.contains(gdk::ModifierType::SHIFT_MASK), &name);
         if in_page && name == "Enter" {
             self.press = Some(Instant::now());
@@ -2298,6 +2256,9 @@ impl App {
                     a.find_step(on);
                 }
             });
+            return true;
+        }
+        if name == "Escape" && self.ui.let_go() {
             return true;
         }
         if name == "Escape" && self.carry.is_some() {
@@ -2324,7 +2285,8 @@ impl App {
         let Some(id) = self.keys.find(&combo) else { return self.keys.given_up(&combo) };
         // Settings has a search of its own.
         if id == "edit.find" && self.settings {
-            return false;
+            later(|a| a.ui.find_setting());
+            return true;
         }
         // A held key counts once, except where going on is the point.
         if !repeat || ["tabs.next", "tabs.previous", "view.zoomIn", "view.zoomOut"].contains(&id) || id.starts_with("tiles.push") {
@@ -2427,7 +2389,7 @@ impl App {
     fn clear(&mut self, what: Clear) {
         use webkit::WebsiteDataTypes as Data;
         let cache = Data::DISK_CACHE | Data::MEMORY_CACHE;
-        let data = self.network.website_data_manager();
+        let data = self.network().website_data_manager();
         if what == Clear::History {
             self.store.clear_history();
             self.closed.clear();
@@ -2473,17 +2435,41 @@ impl App {
     }
 
     fn dress(&mut self) {
-        let (ground, ink, line) = if self.dark() { ("#1c1c1c", "#ededed", "#333") } else { ("#fff", "#171717", "#e8e8e8") };
         let (frame, radius) = (self.frame(), self.radius());
         self.dressed = radius;
         // Pages go by this too when they ask for light or dark.
         if let Some(gtk) = gtk::Settings::default() {
             gtk.set_gtk_application_prefer_dark_theme(self.dark());
         }
+        // Greys come in pairs, light and dark. Those on the column are black or white let through, so they also sit well on a tint.
+        let dark = self.dark();
+        let two = |light: &'static str, night: &'static str| if dark { night } else { light };
+        let through = |light: f64, night: f64| if dark { format!("rgba(255,255,255,{night})") } else { format!("rgba(0,0,0,{light})") };
+        let colours = [
+            ("ground", two("#ffffff", "#1c1c1c").to_string()),
+            ("ink", two("#171717", "#ededed").into()),
+            ("muted", two("#707070", "#949494").into()),
+            ("faint", two("#d4d4d4", "#525252").into()),
+            ("hairline", two("#e8e8e8", "#333333").into()),
+            ("wash", two("#efefef", "#2d2d2d").into()),
+            ("hover", two("#f6f6f6", "#262626").into()),
+            ("lifted", two("#ffffff", "#3a3a3a").into()),
+            ("thumb", two("#ffffff", "#484848").into()),
+            ("accent", two("#2b6ae0", "#6b9dff").into()),
+            ("neon", "#00aeff".into()),
+            ("frame", format!("#{frame:06x}")),
+            ("c-wash", through(0.063, 0.087)),
+            ("c-hover", through(0.042, 0.06)),
+            ("c-tile", through(0.031, 0.043)),
+            ("c-pin", through(0.1, 0.124)),
+            ("c-muted", through(0.56, 0.546)),
+            ("c-faint", through(0.5, 0.45)),
+        ];
+        let colours: String = colours.iter().map(|(name, colour)| format!("@define-color {name} {colour};\n")).collect();
         self.css.load_from_string(&format!(
-            "window, .titlebar {{ background: #{frame:06x}; color: {ink}; box-shadow: none; }}
-             .card {{ background: {ground}; border-radius: {radius}px; }}
-             .find {{ background: {ground}; color: {ink}; border: 1px solid {line}; border-radius: 10px; padding: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }}"
+            "{colours} window, .titlebar {{ background: @frame; color: @ink; box-shadow: none; }}
+             .card, .front.solid {{ background-color: @ground; }}
+             .card, .front, .face, .hint {{ border-radius: {radius}px; }}"
         ));
     }
 
@@ -2571,22 +2557,24 @@ impl App {
         if self.active().blank() || self.settings || self.field.is_some() || self.menu.is_some() || self.question.is_some() { self.focus_ui() } else { self.focus_page() }
     }
 
-    fn focus_ui(&self) {
-        self.ui.grab_focus();
+    /// Only what is on screen can have the keys, so the interface is brought up to date first.
+    fn focus_ui(&mut self) {
+        self.tell_state();
+        if !self.ui.focus() {
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
+        }
     }
 
     fn focus_page(&self) {
         if !self.page().is_some_and(|p| p.grab_focus()) {
-            self.focus_ui();
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
         }
     }
 
     // ---------- What the interface is told ----------
 
     fn send(&self, message: Value) {
-        if self.ui_ready {
-            self.ui.evaluate_javascript(&format!("driftHost({message})"), None, None, gio::Cancellable::NONE, |_| {});
-        }
+        self.ui.hear(message);
     }
 
     fn toast(&self, text: &str) {
@@ -2606,6 +2594,10 @@ impl App {
             self.waiting = true;
             return after(wait.as_millis().max(1) as u64, |a| a.waiting = false);
         }
+        self.tell_state();
+    }
+
+    fn tell_state(&mut self) {
         self.dirty = false;
         self.sent = Instant::now();
         let t = self.active();
@@ -2615,6 +2607,8 @@ impl App {
             self.title = title;
         }
         self.send(self.state());
+        self.pile();
+        self.rest();
     }
 
     fn state(&self) -> Value {
@@ -2686,12 +2680,20 @@ impl App {
     #[cfg(feature = "test-door")]
     pub fn asked_by_test(&mut self, ask: &Value, done: impl FnOnce(String) + 'static) {
         let js = ask["js"].as_str().unwrap_or("").to_string();
-        let view: Option<webkit::WebView> = match ask["in"].as_str() {
-            Some("ui") => Some(self.ui.clone().upcast()),
+        let view = match ask["in"].as_str() {
             Some("page") => match ask["of"].as_str() {
                 Some(end) => self.tabs.iter().find(|t| t.url.ends_with(end)).and_then(|t| t.view.clone()),
                 None => self.page().cloned(),
             },
+            Some("ui") => return done(self.ui.told().to_string()),
+            Some("find") => return done(self.ui.find(&js).to_string()),
+            Some("tell") => {
+                match serde_json::from_value(ask["say"].clone()) {
+                    Ok(cmd) => self.command(cmd),
+                    Err(e) => return done(json!({"error": e.to_string()}).to_string()),
+                }
+                return done("true".into());
+            }
             _ => return done(self.state().to_string()),
         };
         let Some(view) = view else { return done("null".into()) };
@@ -2790,11 +2792,5 @@ mod tests {
     #[test]
     fn an_excuse_can_not_be_written_by_the_site() {
         assert!(!excuse("http://a.com/<script>x</script>", "<b>").contains("<script") && !excuse("", "<b>").contains("<b>"));
-    }
-
-    #[test]
-    fn the_page_is_whole() {
-        let page = page();
-        assert!(page.contains("font-src data:") && page.contains("Drift Icons") && !page.contains("/*UI_JS*/"));
     }
 }
