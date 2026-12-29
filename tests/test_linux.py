@@ -359,6 +359,14 @@ def settings():
     saved = json.load(open(d.data + "/settings.json"))
     ok("settings are kept", saved.get("keys.singleNavigation") is True and saved["shortcuts"] == {"view.look": "Ctrl+G"}, saved)
 
+def pages_of(d):
+    """The processes of its pages."""
+    kids = subprocess.run(["pgrep", "-f", "WebKitWebProcess"], capture_output=True, text=True).stdout.split()
+    def mine(p):
+        try: return f"PPid:\t{d.p.pid}\n" in open(f"/proc/{p}/status").read()
+        except OSError: return False
+    return [p for p in kids if mine(p)]
+
 def memory():
     d = Drift("memory", settings={"tabs.sleep.pace": "sooner"})
     d.go(L + "/one"); d.go(L + "/two"); d.tell("newtab"); until(lambda: d.state["blank"]); d.go(L + "/form"); d.type("draft")
@@ -367,11 +375,14 @@ def memory():
     time.sleep(2.5); ok("one with something typed doesn't", d.state["tabs"][1]["loaded"])
     d.key("ctrl+1"); ok("it wakes on its page", until(lambda: d.tab["loaded"] and not d.tab["loading"] and d.page("location.pathname") == "/two"))
     ok("with its Back history", d.state["canBack"]); d.key("alt+Left"); ok("which works", until(lambda: d.tab["url"] == L + "/one"))
-    kids = subprocess.run(["pgrep", "-f", "WebKitWebProcess"], capture_output=True, text=True).stdout.split()
-    mine = [p for p in kids if f"PPid:\t{d.p.pid}\n" in open(f"/proc/{p}/status").read()]
     n = len(asked("/one"))
-    for p in mine: os.kill(int(p), signal.SIGKILL)
+    for p in pages_of(d): os.kill(int(p), signal.SIGKILL)
     ok("a crashed page loads again", until(lambda: len(asked("/one")) > n) and until(lambda: d.page("location.pathname") == "/one"))
+    d.quit()
+    d = Drift("spares", settings={"tabs.sleep": False})
+    d.go(L + "/one"); d.tell("newtab"); until(lambda: d.state["blank"]); d.go(f"http://127.0.0.1:{PORT}/two")
+    was = pages_of(d); d.key("ctrl+w")
+    ok("a closed tab's process ends", until(lambda: len(pages_of(d)) < len(was), 8), was); ok("and the other page lives on", d.page("location.pathname") == "/one")
     d.quit()
 
 def https():

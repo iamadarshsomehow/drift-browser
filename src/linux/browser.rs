@@ -207,6 +207,8 @@ pub struct App {
     cache: PathBuf,
     /// Since when nothing has needed the engine.
     idle: Option<Instant>,
+    /// The processes of pages just put away are about to be ended.
+    tidying: Cell<bool>,
     /// What private tabs share, kept in memory and gone with the last of them.
     private: Option<webkit::NetworkSession>,
 
@@ -350,6 +352,7 @@ impl App {
             network: None,
             cache,
             idle: None,
+            tidying: Cell::new(false),
             private: None,
             keys: Shortcuts::load(&prefs.shortcuts),
             store: Store::load(folder.clone(), saver.clone()),
@@ -588,17 +591,21 @@ impl App {
             self.idle = Some(Instant::now());
             after((REST * 1000.0) as u64 + 100, |a| a.rest());
         } else if seconds_since(self.idle) >= REST {
-            // WebKit keeps the last page's process for a page to come, and that keeps the rest. Clearing what is in memory ends it.
-            let Some(data) = self.network.as_ref().and_then(|n| n.website_data_manager()) else { return };
-            data.clear(webkit::WebsiteDataTypes::MEMORY_CACHE, glib::TimeSpan(0), gio::Cancellable::NONE, |_| {
+            // The last page's process would keep the rest.
+            self.end_spares(|a| {
                 // Unless a page has come up meanwhile.
-                later(|a| {
-                    if a.idle.take().is_some() && a.tabs.iter().all(|t| t.view.is_none()) {
-                        a.network = None;
-                    }
-                })
+                if a.idle.take().is_some() && a.tabs.iter().all(|t| t.view.is_none()) {
+                    a.network = None;
+                }
             });
         }
+    }
+
+    /// WebKit keeps the processes of pages that are gone, in case their sites come back: up to 500 MB for one.
+    /// Clearing what is in memory is the one way to end them. Pages that are open stay as they are.
+    fn end_spares(&self, then: fn(&mut App)) {
+        let Some(data) = self.network.as_ref().or(self.private.as_ref()).and_then(|n| n.website_data_manager()) else { return };
+        data.clear(webkit::WebsiteDataTypes::MEMORY_CACHE, glib::TimeSpan(0), gio::Cancellable::NONE, move |_| later(then));
     }
 
     /// Settings the engine keeps for every page at once.
@@ -912,6 +919,13 @@ impl App {
         (t.pending, t.target, t.upgrade, t.kept) = (None, None, None, None);
         (t.number, t.painted, t.loading, t.asleep, t.starting, t.failed, t.excuse, t.posted) = (0, false, false, false, false, false, false, false);
         (t.audible, t.muted) = (false, false);
+        // A moment later, so that several tabs closed together are one job.
+        if view.is_some() && !self.tidying.replace(true) {
+            after(2000, |a| {
+                a.tidying.set(false);
+                a.end_spares(|_| ());
+            });
+        }
         view
     }
 
@@ -1176,7 +1190,7 @@ impl App {
             Some(opener) => builder.related_view(opener).build(),
             None => {
                 let private = self.tab(id).is_some_and(|t| t.private);
-                builder.network_session(&if private { self.private_network() } else { self.network() }).build()
+                builder.web_context(&context()).network_session(&if private { self.private_network() } else { self.network() }).build()
             }
         };
         self.set_up_page(&view, &content, id, number);
@@ -2754,6 +2768,20 @@ fn free_path(folder: &Path, name: &str) -> PathBuf {
         None => (name, ""),
     };
     std::iter::once(folder.join(name)).chain((1..).map(|n| folder.join(format!("{stem} ({n}){end}")))).find(|p| p.symlink_metadata().is_err()).unwrap_or_else(|| folder.join(name))
+}
+
+/// What all pages share. A page that has grown past 120 MB gives back what it can do without, and past 200 MB more of it.
+fn context() -> webkit::WebContext {
+    thread_local!(static CONTEXT: webkit::WebContext = {
+        let mut limits = webkit::MemoryPressureSettings::new();
+        limits.set_memory_limit(400);
+        // Strict first: each has to stay above the one before it.
+        limits.set_strict_threshold(0.5);
+        limits.set_conservative_threshold(0.3);
+        limits.set_poll_interval(10.0);
+        webkit::WebContext::builder().memory_pressure_settings(&limits).build()
+    });
+    CONTEXT.with(Clone::clone)
 }
 
 #[cfg(test)]

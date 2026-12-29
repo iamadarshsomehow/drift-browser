@@ -13,9 +13,9 @@ Drift is adapted in part from Search, a browser for the Mac: <https://github.com
 | In Drift | Adapted from (`Sources/Search`) |
 |---|---|
 | `data/settings.json` | `SettingsIndex.swift`: the texts and their structure |
-| `ui/ui.css` | `Design.swift`, `Side.swift`, `SideIcons.swift`, `Omnibox.swift`: colours, measurements, motion |
-| `ui/ui.js` | `Side.swift`, `Omnibox.swift`, `HomeTheme.swift`, `Fold.swift`, `AtRest.swift` |
-| `ui/settings.css`, `ui/settings.js` | `Settings.swift`, `ShortcutsPage.swift`, `ThemesPage.swift`, `HomeTheme.swift`, `Sleep.swift` |
+| `ui/ui.css`, `src/linux/ui.css` | `Design.swift`, `Side.swift`, `SideIcons.swift`, `Omnibox.swift`: colours, measurements, motion |
+| `ui/ui.js`, `src/linux/ui.rs`, `src/linux/ui/column.rs`, `src/linux/ui/field.rs` | `Side.swift`, `Omnibox.swift`, `HomeTheme.swift`, `Fold.swift`, `AtRest.swift` |
+| `ui/settings.css`, `ui/settings.js`, `src/linux/ui/settings.rs`, `src/linux/ui/settings/controls.rs` | `Settings.swift`, `ShortcutsPage.swift`, `ThemesPage.swift`, `HomeTheme.swift`, `Sleep.swift` |
 | `src/address.rs` | `EngineSuggest.swift`, `Engine.swift`, `CleanLink.swift` |
 
 Other parts of Drift, `android/` included, use these files or do the same jobs with code of their own.
@@ -50,7 +50,7 @@ GNU General Public License, version 3 (GPL-3.0). Fetched when Drift is built. On
 
 ## Fluent UI System Icons, by Microsoft
 
-On Linux only. `assets/icons-linux.woff2` holds 65 of them, under other codes. Source: <https://github.com/microsoft/fluentui-system-icons>. The MIT License, with the same terms as above:
+On Linux only. `assets/icons-linux.txt` holds the outlines of 65 of them, under other codes. Source: <https://github.com/microsoft/fluentui-system-icons>. The MIT License, with the same terms as above:
 
 ```
 Copyright (c) 2020 Microsoft Corporation
