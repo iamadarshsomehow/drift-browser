@@ -465,6 +465,7 @@ const Settings = (() => {
     const said = el("p.detail");
     live.push(() => { said.textContent = `version ${state?.platform?.version ?? ""}`; });
     return el("div.about", {}, el("div", {}, el("strong", {}, "Drift"), said,
+      el("p.detail", {}, "Drift is free software, under the GNU General Public License, version 3 or later. It comes without any warranty. The source is at github.com/iamadarshsomehow/drift-browser."),
       el("p.detail", {}, "Adapted in part from Search by Office Commun, copyright © 2026, under the MIT licence. Drift is a separate project and is not made or endorsed by them."),
       el("p.detail", {}, "Ads are blocked by uBlock Origin Lite, under GPL-3.0. The full notices are in THIRD-PARTY-NOTICES.md, beside the program.")));
   }
