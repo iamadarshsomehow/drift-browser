@@ -558,6 +558,8 @@ impl App {
         if let Some(s) = webkit::prelude::WebViewExt::settings(ui) {
             s.set_enable_developer_extras(cfg!(feature = "test-door"));
             s.set_enable_back_forward_navigation_gestures(false);
+            // A column and a field need no graphics card, and what it takes to use one is most of the memory Drift would need.
+            s.set_hardware_acceleration_policy(webkit::HardwareAccelerationPolicy::Never);
         }
         // It draws the one page it was given and can never leave it.
         ui.connect_decide_policy(|_, decision, kind| {

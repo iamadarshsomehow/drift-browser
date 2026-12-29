@@ -22,6 +22,7 @@ GTK 4.14 and WebKitGTK 6.0 (2.44 or later), crates `gtk4` 0.11 and `webkit6` 0.6
 
 - **Layers:** a `GtkOverlay` holds the pages, each in a `Frame` that cuts it to its rounded place, and over them the see-through interface. The interface's view is a subclass whose `contains` says no wherever the page shows through, so GTK gives those clicks to the page.
 - **Tiles:** a page gets its new size at once, and only its frame glides there. An event controller above all views hears the pointer first, and keeps what pulls a border or, with Alt, moves a page. Over a border an empty box (`veil`) takes the pointer, because web views set cursors of their own. Many desktops keep Ctrl+Alt+arrows and Alt with the mouse, so going to a tile has second keys (`go!` in `keys.rs`).
+- **Memory:** most of what an empty window took was the machinery for a graphics card, loaded once for the window and once for the interface. The interface's view now never uses it, and without a card (`has_graphics_card`) GTK draws with cairo. Pages still use it, for WebGL and video. Measured without a card: 435 MB down to 225 MB empty, 950 down to 752 with two sites. `GSK_RENDERER` still overrules the choice.
 - **Private tabs** share a network session kept in memory, dropped with the last of them.
 - **Page pictures** come from the engine's own snapshot, which refuses very long pages.
 - **Messages** are the same as on Windows. A small script gives the interface a `chrome.webview` over WebKit's message handler. `platform.missing` names the buttons this system can't have.

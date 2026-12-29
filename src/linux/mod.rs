@@ -138,6 +138,11 @@ pub fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // Without a graphics card GTK would have a stand-in for one worked out by the processor, which takes some 100 MB and is no faster.
+    // Nothing else runs yet that could be reading the environment.
+    if std::env::var_os("GSK_RENDERER").is_none() && !has_graphics_card() {
+        std::env::set_var("GSK_RENDERER", "cairo");
+    }
     glib::set_prgname(Some(NAME));
     glib::set_application_name("Drift");
     let app = gtk::Application::new(Some(&id), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
@@ -165,6 +170,11 @@ pub fn main() -> ExitCode {
         app.shut_down();
     }
     ExitCode::from(code.get())
+}
+
+fn has_graphics_card() -> bool {
+    let drawn_by_software = std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_some_and(|v| v != "0" && v != "false");
+    !drawn_by_software && std::fs::read_dir("/dev/dri").is_ok_and(|all| all.flatten().any(|f| f.file_name().to_string_lossy().starts_with("renderD")))
 }
 
 fn downloads() -> PathBuf {
