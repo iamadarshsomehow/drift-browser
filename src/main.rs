@@ -6,7 +6,6 @@ mod keys;
 mod prefs;
 mod scripts;
 mod store;
-#[cfg(windows)]
 mod tiles;
 
 #[cfg(windows)]
@@ -23,7 +22,8 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux::main as run;
 
-/// The interface as one document, with the settings it draws.
+/// The interface as one document, with the settings it draws. Linux has one of its own.
+#[cfg(windows)]
 fn page(settings: &str) -> String {
     // Inside a script element, only a closing tag could end the settings early.
     let settings = settings.replace("</", "<\\/");

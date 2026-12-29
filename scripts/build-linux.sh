@@ -8,8 +8,10 @@ arch=$(uname -m)
 # Drift may not be handed on without these, so there is no build without them.
 for file in LICENSE THIRD-PARTY-NOTICES.md; do [ -f "$file" ] || { echo "$file is missing" >&2; exit 1; }; done
 
-cargo build --release --locked
+# The compiler writes the paths of its sources into the program, and with them the name of whoever built it.
+RUSTFLAGS="--remap-path-prefix=$HOME=~" cargo build --release --locked
 built=${CARGO_TARGET_DIR:-target}/release/drift
+if [ "$HOME" != / ] && grep -qaF "$HOME/" "$built"; then echo "The program contains the path of your home folder" >&2; exit 1; fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

@@ -1,10 +1,16 @@
 //! The browser itself on Linux: tabs, commands, what WebKitGTK reports, and what the settings do.
-//! It says and hears the same messages as the Windows host, so both have one interface.
+//! It says and hears the same messages as the Windows host, though the interface that answers is another one.
+
+mod tiling;
 
 use super::{
     after, blocker, close_window, later, later_free, now,
+    keynames::name_of,
     suggest::Suggest,
-    view::{name_of, Area, UiView},
+    ui::{
+        parts::{placed, Frame},
+        Ui,
+    },
 };
 use crate::{
     address,
@@ -12,6 +18,7 @@ use crate::{
     prefs::Prefs,
     scripts,
     store::{self, bare, log, matches, SavedTab, Saver, Session, Store},
+    tiles::{self, Rect},
 };
 use gtk::{gdk, gio, glib, prelude::*};
 use serde::Deserialize;
@@ -26,13 +33,11 @@ use std::{
 use webkit::prelude::*;
 
 const FRAME: Duration = Duration::from_millis(16);
-
-/// What stands in for WebView2's messages, and the icons Windows has a font for.
-const SHIM: &str = "window.chrome={webview:{postMessage:m=>webkit.messageHandlers.drift.postMessage(JSON.stringify(m)),addEventListener:(_,f)=>{window.driftHost=data=>f({data})}}};";
-const ICONS: &[u8] = include_bytes!("../../assets/icons-linux.woff2");
+/// How many seconds the engine stays after the last page.
+const REST: f64 = 12.0;
 
 /// The shared settings with the words that differ here.
-fn settings() -> Value {
+pub fn settings() -> Value {
     let mut all: Value = serde_json::from_str(include_str!("../../data/settings.json")).unwrap_or_default();
     let ours: Value = serde_json::from_str(include_str!("../../data/settings-linux.json")).unwrap_or_default();
     let words = |id: &Value| ours["items"].as_array()?.iter().find(|w| w["id"] == *id)?.as_object();
@@ -44,23 +49,14 @@ fn settings() -> Value {
     all
 }
 
-fn page() -> String {
-    let font = glib::base64_encode(ICONS);
-    let style = format!("<style>@font-face{{font-family:'Drift Icons';src:url(data:font/woff2;base64,{font})}}i{{font-family:'Drift Icons'}}body{{font-family:system-ui,sans-serif}}</style></head>");
-    crate::page(&settings().to_string()).replacen("default-src 'none';", "default-src 'none'; font-src data:;", 1).replacen("</head>", &style, 1)
-}
-
 /// What the interface may ask for. Anything else is dropped.
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "kebab-case")]
-enum Cmd {
-    Ready,
-    Regions { rects: Vec<Rect> },
+pub enum Cmd {
     Activate { id: u32 },
     Close { id: u32 },
     Newtab,
     Move { id: u32, to: usize },
-    Pin { id: u32 },
     Tabmenu { id: u32, x: f64, y: f64 },
     MenuPick { token: u32, id: Option<String> },
     Answer { token: u32, yes: bool },
@@ -79,29 +75,27 @@ enum Cmd {
     /// The column's edge being pulled. It is kept once it is let go.
     Width { w: f64, #[serde(default)] done: bool },
     Set { key: String, value: Value },
-    Reset { key: String },
     Action { id: String },
     Bind { id: String, keys: Option<String> },
-    Recording { on: bool },
     SettingsOpen { #[serde(default)] page: Option<String> },
     SettingsClose,
-    FocusPage,
+    /// A command by its name, from the list of them.
+    Run { id: String },
+    Mute { id: u32 },
+    Space { n: u8 },
+    TileGrab { id: u32 },
+    TileFocus { id: u32 },
 }
 
-#[derive(Deserialize)]
-struct Rect {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
-enum Mode {
+pub enum Mode {
+    #[default]
     Address,
     Tabs,
     History,
+    Bookmarks,
+    Commands,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -144,6 +138,8 @@ struct Tab {
     asleep: bool,
     kept: Option<webkit::WebViewSessionState>,
     view: Option<webkit::WebView>,
+    /// What the view is in.
+    frame: Option<Frame>,
     /// Which view this is, so news from one already gone is ignored. 0: none.
     number: u32,
     /// Where to go once the ad blocker is there.
@@ -164,6 +160,12 @@ struct Tab {
     order: u64,
     crashed: Option<Instant>,
     upgrade: Option<Upgrade>,
+    /// The workspace it is in, 1 to 9. The tabs of one lie together in the row, in the order of the workspaces.
+    space: u8,
+    /// Nothing of it is written down.
+    private: bool,
+    audible: bool,
+    muted: bool,
 }
 
 impl Tab {
@@ -182,7 +184,7 @@ impl Tab {
 /// The bar that finds words in a page. WebKitGTK brings none.
 struct Find {
     bar: gtk::Box,
-    words: gtk::Entry,
+    words: gtk::Text,
     count: gtk::Label,
 }
 
@@ -191,12 +193,24 @@ pub struct App {
     window: gtk::ApplicationWindow,
     /// Covers the window, and says how large it is.
     ground: gtk::DrawingArea,
-    /// Holds every tab's page, and shows one of them.
+    /// Holds every tab's page in a frame, and shows those that belong on screen.
+    pages: gtk::Overlay,
+    /// The ground of the page's place until the page is there.
     card: gtk::Box,
-    ui: UiView,
+    /// Over everything, but only there for the pointer while that is on a border between tiles.
+    veil: gtk::Box,
+    pub ui: Ui,
     find: Find,
     css: gtk::CssProvider,
-    network: webkit::NetworkSession,
+    /// What pages load through. There is none, and no web engine, until a page needs one.
+    network: Option<webkit::NetworkSession>,
+    cache: PathBuf,
+    /// Since when nothing has needed the engine.
+    idle: Option<Instant>,
+    /// The processes of pages just put away are about to be ended.
+    tidying: Cell<bool>,
+    /// What private tabs share, kept in memory and gone with the last of them.
+    private: Option<webkit::NetworkSession>,
 
     folder: PathBuf,
     saver: Saver,
@@ -207,8 +221,6 @@ pub struct App {
     desktop_dark: bool,
     portal: Option<gio::DBusProxy>,
 
-    ui_ready: bool,
-    ui_crashed: Option<Instant>,
     views: u32,
 
     tabs: Vec<Tab>,
@@ -220,6 +232,7 @@ pub struct App {
     parked: Vec<(webkit::WebView, Rc<Cell<u32>>)>,
 
     blocker: Option<webkit::UserContentFilter>,
+    blocker_asked: bool,
     /// Pages wait for the ad blocker, so the first one is covered too.
     blocker_done: bool,
     /// Hosts that turned out to have no https, until Drift closes.
@@ -232,7 +245,6 @@ pub struct App {
     field: Option<Mode>,
     /// The open field makes a new tab instead of moving this one.
     field_new: bool,
-    recording: bool,
     menu: Option<(u32, u32)>,
     question: Option<(u32, Question)>,
     tokens: u32,
@@ -241,6 +253,22 @@ pub struct App {
     suggest: Suggest,
 
     size: (i32, i32),
+    /// What the pages have to share.
+    area: Rect,
+    /// The pages on screen, bottom to top, and where each belongs.
+    places: Vec<(u32, Rect)>,
+    gliding: Vec<tiling::Glide>,
+    ticking: bool,
+    groups: Vec<tiles::Group>,
+    space: u8,
+    carry: Option<tiling::Carry>,
+    /// Where the pointer was last, whether a button was down, and which page it was over.
+    pub pointer: (f64, f64),
+    pressed: bool,
+    hovering: Option<u32>,
+    border_press: Option<Instant>,
+    /// The corners the style sheet has.
+    dressed: f64,
     /// The last click or Enter in a page.
     press: Option<Instant>,
     /// The page Drift last ran a script in, and when. The engine takes that for a click of the user's.
@@ -273,36 +301,41 @@ impl App {
     pub fn new(app: &gtk::Application, folder: PathBuf, cache: PathBuf, downloads: String) -> Self {
         let saver = Saver::default();
         let prefs = Prefs::load(folder.join("settings.json"), downloads, saver.clone());
-        let network = webkit::NetworkSession::new(Some(&folder.join("web").to_string_lossy()), Some(&cache.to_string_lossy()));
-        if let Some(cookies) = network.cookie_manager() {
-            cookies.set_persistent_storage(&folder.join("cookies.sqlite").to_string_lossy(), webkit::CookiePersistentStorage::Sqlite);
-        }
-        if let Some(data) = network.website_data_manager() {
-            data.set_favicons_enabled(true);
-        }
-
-        let content = webkit::UserContentManager::new();
-        content.register_script_message_handler("drift", None);
-        content.connect_script_message_received(Some("drift"), |_, message| {
-            let message = message.to_str().to_string();
-            later(move |a| match serde_json::from_str(&message) {
-                Ok(cmd) => a.command(cmd),
-                Err(e) => a.log("message", e),
-            });
-        });
-        content.add_script(&webkit::UserScript::new(SHIM, webkit::UserContentInjectedFrames::TopFrame, webkit::UserScriptInjectionTime::Start, &[], &[]));
-        let ui = UiView::new(&network, &content);
-
         let ground = gtk::DrawingArea::new();
         let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
         card.add_css_class("card");
-        card.set_overflow(gtk::Overflow::Hidden);
-        let find = Find { bar: gtk::Box::new(gtk::Orientation::Horizontal, 4), words: gtk::Entry::new(), count: gtk::Label::new(None) };
+        let pages = gtk::Overlay::new();
+        pages.connect_get_child_position(|_, child| placed(child));
+        let veil = gtk::Box::builder().can_target(false).build();
+        let find = Find { bar: gtk::Box::new(gtk::Orientation::Horizontal, 4), words: gtk::Text::new(), count: gtk::Label::new(None) };
         let layers = gtk::Overlay::new();
         layers.set_child(Some(&ground));
         layers.add_overlay(&card);
-        layers.add_overlay(&ui);
+        layers.add_overlay(&pages);
+        layers.connect_get_child_position(|_, child| placed(child));
+        let ui = Ui::new(&layers, &pages);
         layers.add_overlay(&find.bar);
+        layers.add_overlay(&veil);
+        // Before anyone else: pages are moved, and borders pulled, over the heads of the views.
+        let pointer = gtk::EventControllerLegacy::builder().propagation_phase(gtk::PropagationPhase::Capture).build();
+        pointer.connect_event(|pointer, event| {
+            use tiling::Did;
+            let state = event.modifier_state();
+            let held = state.intersects(gdk::ModifierType::BUTTON1_MASK | gdk::ModifierType::BUTTON2_MASK | gdk::ModifierType::BUTTON3_MASK);
+            let (did, down) = match event.event_type() {
+                gdk::EventType::ButtonPress => (event.downcast_ref::<gdk::ButtonEvent>().map_or(Did::Move, |b| Did::Press(b.button())), true),
+                gdk::EventType::ButtonRelease => (Did::Release, false),
+                gdk::EventType::MotionNotify => (Did::Move, held),
+                gdk::EventType::Scroll => (Did::Wheel, held),
+                _ => return glib::Propagation::Proceed,
+            };
+            let Some((widget, root)) = pointer.widget().and_then(|w| Some((w.clone(), w.native()?))) else { return glib::Propagation::Proceed };
+            let ((x, y), (dx, dy)) = (event.position().unwrap_or_default(), root.surface_transform());
+            let Some(at) = root.compute_point(&widget, &gtk::graphene::Point::new((x - dx) as f32, (y - dy) as f32)) else { return glib::Propagation::Proceed };
+            let alt = state.contains(gdk::ModifierType::ALT_MASK);
+            if now(|a| a.pointed(did, down, alt, at.x() as f64, at.y() as f64)).unwrap_or(false) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
+        });
+        layers.add_controller(pointer);
         let window = gtk::ApplicationWindow::builder().application(app).title("Drift").icon_name(super::NAME).child(&layers).build();
         window.set_size_request(420, 320);
 
@@ -310,11 +343,17 @@ impl App {
             app: app.clone(),
             window,
             ground,
+            pages,
             card,
+            veil,
             ui,
             find,
             css: gtk::CssProvider::new(),
-            network,
+            network: None,
+            cache,
+            idle: None,
+            tidying: Cell::new(false),
+            private: None,
             keys: Shortcuts::load(&prefs.shortcuts),
             store: Store::load(folder.clone(), saver.clone()),
             prefs,
@@ -322,8 +361,6 @@ impl App {
             saver,
             desktop_dark: false,
             portal: None,
-            ui_ready: false,
-            ui_crashed: None,
             views: 0,
             tabs: vec![],
             active: 0,
@@ -332,6 +369,7 @@ impl App {
             closed: vec![],
             parked: vec![],
             blocker: None,
+            blocker_asked: false,
             blocker_done: false,
             http_only: HashSet::new(),
             allowed: HashMap::new(),
@@ -339,7 +377,6 @@ impl App {
             settings: false,
             field: None,
             field_new: false,
-            recording: false,
             menu: None,
             question: None,
             tokens: 0,
@@ -347,6 +384,18 @@ impl App {
             rows: vec![],
             suggest: Suggest::new(),
             size: (0, 0),
+            area: Rect::default(),
+            places: vec![],
+            gliding: vec![],
+            ticking: false,
+            groups: vec![],
+            space: 1,
+            carry: None,
+            pointer: (0.0, 0.0),
+            pressed: false,
+            hovering: None,
+            border_press: None,
+            dressed: -1.0,
             press: None,
             lent: Cell::new(None),
             expected: None,
@@ -368,19 +417,26 @@ impl App {
         self.folded = saved.folded || self.prefs.on("sidebar.hides");
         let fresh = self.prefs.on("start.fresh");
         let life = self.life();
-        for t in saved.tabs {
+        let mut tabs: Vec<(u32, SavedTab)> = (0..).zip(saved.tabs).collect();
+        tabs.sort_by_key(|(_, t)| (t.space, !t.pinned));
+        let mut ids = HashMap::new();
+        for (place, t) in tabs {
             if !t.pinned && (fresh || !t.active && life.is_some_and(|l| t.seen + l < store::now())) {
                 self.closed.push((t.url, t.title));
                 continue;
             }
-            let id = self.add_tab(&t.url, if t.pinned { self.pins() } else { self.tabs.len() });
+            self.space = t.space;
+            let id = self.add_tab(&t.url, self.tabs.len());
+            ids.insert(place, id);
             let tab = self.tab_mut(id);
             (tab.title, tab.pinned, tab.seen) = (t.title, t.pinned, t.seen);
             if t.active && !fresh {
                 self.active = id;
             }
         }
-        let first = if self.active == 0 { self.add_tab("", self.tabs.len()) } else { std::mem::take(&mut self.active) };
+        self.load_tiles(&saved.tiles, &ids);
+        self.space = self.tab(self.active).map_or(1, |t| t.space);
+        let first = if self.active == 0 { self.add_tab("", self.end()) } else { std::mem::take(&mut self.active) };
         let ([_, _, w, h], max) = saved.window.unwrap_or(([0, 0, 1200, 800], false));
         self.window.set_default_size(w, h);
         self.window.set_maximized(max);
@@ -390,12 +446,10 @@ impl App {
         }
         self.watch_desktop();
         self.dress();
-        self.engine_settings();
         self.set_up_window();
-        self.set_up_ui();
         self.set_up_find();
-        self.watch_downloads();
-        self.load_blocker();
+        self.send(self.prefs.message());
+        self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
         self.activate(first);
         fn tick() {
             // The tests' fast clock makes half an hour pass in three seconds.
@@ -445,8 +499,8 @@ impl App {
         self.window.add_controller(keys);
 
         let clicks = gtk::GestureClick::builder().button(0).propagation_phase(gtk::PropagationPhase::Capture).build();
-        clicks.connect_pressed(|gesture, _, _, _| {
-            _ = now(|a| a.press = Some(Instant::now()));
+        clicks.connect_pressed(|gesture, _, x, y| {
+            _ = now(|a| if a.over(x, y).is_some() { a.press = Some(Instant::now()) });
             // The side buttons.
             let by = match gesture.current_button() {
                 8 => "tabs.back",
@@ -456,7 +510,7 @@ impl App {
             gesture.set_state(gtk::EventSequenceState::Claimed);
             later(|a| a.run(by));
         });
-        self.card.add_controller(clicks);
+        self.pages.add_controller(clicks);
 
         let wheel = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::VERTICAL | gtk::EventControllerScrollFlags::DISCRETE);
         wheel.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -465,50 +519,12 @@ impl App {
                 return glib::Propagation::Proceed;
             }
             if dy != 0.0 {
-                later(move |a| a.zoom_by(if dy < 0.0 { 1.1 } else { 1.0 / 1.1 }));
+                // The page under the pointer, which needn't be the one with the keys.
+                later(move |a| a.zoom_on(a.under(), if dy < 0.0 { 1.1 } else { 1.0 / 1.1 }));
             }
             glib::Propagation::Stop
         });
-        self.card.add_controller(wheel);
-    }
-
-    fn set_up_ui(&self) {
-        let ui = &self.ui;
-        ui.set_background_color(&gdk::RGBA::TRANSPARENT);
-        if let Some(s) = webkit::prelude::WebViewExt::settings(ui) {
-            s.set_enable_developer_extras(cfg!(feature = "test-door"));
-            s.set_enable_back_forward_navigation_gestures(false);
-        }
-        // It draws the one page it was given and can never leave it.
-        ui.connect_decide_policy(|_, decision, kind| {
-            let to = decision.downcast_ref::<webkit::NavigationPolicyDecision>().and_then(|d| d.navigation_action()).and_then(|a| a.request()).map(|r| text(r.uri()));
-            let stays = kind == webkit::PolicyDecisionType::NavigationAction && to.is_none_or(|u| u == "about:blank");
-            if stays { decision.use_() } else { decision.ignore() }
-            true
-        });
-        ui.connect_create(|_, _| None);
-        ui.connect_permission_request(|_, request| {
-            request.deny();
-            true
-        });
-        ui.connect_context_menu(|_, menu, hit| {
-            for item in menu.items() {
-                if item.stock_action() == webkit::ContextMenuAction::InspectElement {
-                    menu.remove(&item);
-                }
-            }
-            !hit.context_is_editable()
-        });
-        ui.connect_web_process_terminated(|_, _| {
-            later(|a| {
-                (a.ui_ready, a.question, a.menu) = (false, None, None);
-                a.log("interface", "its process ended");
-                // One that dies at once again gets some time in between.
-                let wait = if seconds_since(a.ui_crashed.replace(Instant::now())) > 5.0 { 0 } else { 5000 };
-                after(wait, |a| a.ui.load_html(&page(), None));
-            })
-        });
-        ui.load_html(&page(), None);
+        self.pages.add_controller(wheel);
     }
 
     /// Whether the desktop wants things dark, now and whenever that changes.
@@ -546,19 +562,86 @@ impl App {
         });
     }
 
+    /// What ordinary pages load through. The first one brings the engine up.
+    fn network(&mut self) -> webkit::NetworkSession {
+        self.idle = None;
+        if let Some(network) = &self.network {
+            return network.clone();
+        }
+        let network = webkit::NetworkSession::new(Some(&self.folder.join("web").to_string_lossy()), Some(&self.cache.to_string_lossy()));
+        if let Some(cookies) = network.cookie_manager() {
+            cookies.set_persistent_storage(&self.folder.join("cookies.sqlite").to_string_lossy(), webkit::CookiePersistentStorage::Sqlite);
+        }
+        if let Some(data) = network.website_data_manager() {
+            data.set_favicons_enabled(true);
+        }
+        hear_downloads(&network);
+        self.network = Some(network.clone());
+        self.engine_settings();
+        network
+    }
+
+    /// With no page left for a while, the engine goes and gives its memory back.
+    fn rest(&mut self) {
+        if self.network.is_none() || self.private.is_some() || !self.parked.is_empty() || self.tabs.iter().any(|t| t.view.is_some()) {
+            self.idle = None;
+            return;
+        }
+        if self.idle.is_none() {
+            self.idle = Some(Instant::now());
+            after((REST * 1000.0) as u64 + 100, |a| a.rest());
+        } else if seconds_since(self.idle) >= REST {
+            // The last page's process would keep the rest.
+            self.end_spares(|a| {
+                // Unless a page has come up meanwhile.
+                if a.idle.take().is_some() && a.tabs.iter().all(|t| t.view.is_none()) {
+                    a.network = None;
+                }
+            });
+        }
+    }
+
+    /// WebKit keeps the processes of pages that are gone, in case their sites come back: up to 500 MB for one.
+    /// Clearing what is in memory is the one way to end them. Pages that are open stay as they are.
+    fn end_spares(&self, then: fn(&mut App)) {
+        let Some(data) = self.network.as_ref().or(self.private.as_ref()).and_then(|n| n.website_data_manager()) else { return };
+        data.clear(webkit::WebsiteDataTypes::MEMORY_CACHE, glib::TimeSpan(0), gio::Cancellable::NONE, move |_| later(then));
+    }
+
     /// Settings the engine keeps for every page at once.
     fn engine_settings(&self) {
         let strict = !self.prefs.on("sites.keep");
-        // Its tracking prevention is always on; strict refuses every cookie of a site inside another.
-        self.network.set_itp_enabled(true);
-        if let Some(cookies) = self.network.cookie_manager() {
-            cookies.set_accept_policy(if strict { webkit::CookieAcceptPolicy::NoThirdParty } else { webkit::CookieAcceptPolicy::Always });
+        for (network, strict) in [(self.network.as_ref(), strict), (self.private.as_ref(), true)] {
+            let Some(network) = network else { continue };
+            // Its tracking prevention is always on; strict refuses every cookie of a site inside another.
+            network.set_itp_enabled(true);
+            if let Some(cookies) = network.cookie_manager() {
+                cookies.set_accept_policy(if strict { webkit::CookieAcceptPolicy::NoThirdParty } else { webkit::CookieAcceptPolicy::Always });
+            }
         }
+    }
+
+    /// What private pages load through. It starts empty, and writes nothing down.
+    fn private_network(&mut self) -> webkit::NetworkSession {
+        if let Some(network) = &self.private {
+            return network.clone();
+        }
+        let network = webkit::NetworkSession::new_ephemeral();
+        if let Some(data) = network.website_data_manager() {
+            data.set_favicons_enabled(true);
+        }
+        hear_downloads(&network);
+        self.private = Some(network.clone());
+        self.engine_settings();
+        network
     }
 
     // ---------- Ad blocking ----------
 
-    fn load_blocker(&self) {
+    fn load_blocker(&mut self) {
+        if std::mem::replace(&mut self.blocker_asked, true) {
+            return;
+        }
         blocker::load(&self.folder.join("filters"), |made| {
             later(move |a| {
                 match made {
@@ -635,14 +718,20 @@ impl App {
         self.tabs.iter_mut().find(|t| t.id == id && t.number == number)
     }
 
+    /// Where this workspace's pins end in the row of all tabs.
     fn pins(&self) -> usize {
-        self.tabs.iter().filter(|t| t.pinned).count()
+        self.span(self.space).1
+    }
+
+    /// Where this workspace ends.
+    fn end(&self) -> usize {
+        self.span(self.space).2
     }
 
     fn add_tab(&mut self, url: &str, at: usize) -> u32 {
         self.ids += 1;
         let icon = self.store.icon(&address::host(url));
-        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), ..Default::default() });
+        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), space: self.space, ..Default::default() });
         self.dirty = true;
         self.ids
     }
@@ -652,20 +741,23 @@ impl App {
         let after = |id| (self.at(id) + 1).max(self.pins());
         match self.prefs.text("tabs.newPlace").as_str() {
             "top" => self.pins(),
-            "end" => self.tabs.len(),
+            "end" => self.end(),
             _ => match link_from {
                 Some(id) => after(id),
-                None if self.prefs.on("tabs.newAfterCurrent") && self.active != 0 => after(self.active),
-                None => self.tabs.len(),
+                None if self.prefs.on("tabs.newAfterCurrent") && self.tab(self.active).is_some_and(|t| t.space == self.space) => after(self.active),
+                None => self.end(),
             },
         }
     }
 
     fn new_tab(&mut self) {
-        let blank = self.tabs.iter().find(|t| t.blank()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
+        let from = self.active;
+        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && !t.private && self.group(t.id).is_none()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
         let id = blank.unwrap_or_else(|| {
             let at = self.place(None);
-            self.add_tab("", at)
+            let id = self.add_tab("", at);
+            self.welcome(id, from);
+            id
         });
         self.activate(id);
     }
@@ -678,23 +770,35 @@ impl App {
     /// An address given on the command line, as another app does with a link.
     pub fn open_from_outside(&mut self, text: &str) {
         let Some(url) = Some(text.to_string()).filter(|t| address::is_web(t)).or_else(|| address::to_url(text)) else { return };
-        let blank = self.tabs.iter().find(|t| t.blank()).map(|t| t.id);
+        let from = self.active;
+        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && !t.private).map(|t| t.id);
         let id = blank.unwrap_or_else(|| {
             let at = self.place(None);
-            self.add_tab("", at)
+            let id = self.add_tab("", at);
+            self.welcome(id, from);
+            id
         });
         self.open(id, &url);
         self.activate(id);
     }
 
+    fn new_private(&mut self) {
+        let at = self.place(None);
+        let id = self.add_tab("", at);
+        self.tab_mut(id).private = true;
+        self.welcome(id, self.active);
+        self.activate(id);
+    }
+
     fn activate(&mut self, id: u32) {
-        if self.tab(id).is_none() {
-            return;
-        }
+        let Some(space) = self.tab(id).map(|t| t.space) else { return };
         let last = std::mem::replace(&mut self.active, id);
+        self.space = space;
+        self.groups.iter_mut().for_each(|g| g.raise(id));
+        self.let_go();
         let time = store::now();
         if last != id {
-            self.close_find();
+            self.close_find_in(last);
             if self.page_full {
                 self.eval(last, "document.exitFullscreen()", |_, _| {});
                 self.page_full = false;
@@ -703,64 +807,90 @@ impl App {
             if self.tab(last).is_some() {
                 self.tab_mut(last).seen = time;
             }
+            self.tidy_spaces();
         }
         self.order += 1;
         let order = self.order;
         let t = self.tab_mut(id);
         (t.seen, t.order) = (time, order);
-        let (blank, unloaded, url) = (t.blank(), t.view.is_none(), t.url.clone());
         self.settings = false;
         self.field = None;
         self.field_new = false;
         self.send(json!({"type": "field", "open": false, "mode": "address", "text": "", "select": false}));
-        if unloaded && !blank {
-            self.open(id, &url);
-        }
+        self.open_visible();
         self.show();
         self.focus_now();
         self.save_soon();
     }
 
+    /// Loads what is on screen and isn't there yet.
+    fn open_visible(&mut self) {
+        for id in self.visible() {
+            if let Some(url) = self.tab(id).filter(|t| t.view.is_none() && !t.blank()).map(|t| t.url.clone()) {
+                self.open(id, &url);
+            }
+        }
+    }
+
     fn close(&mut self, id: u32) {
         let Some(t) = self.tab(id) else { return };
         let (at, pinned, blank) = (self.at(id), t.pinned, t.blank());
-        let page = (t.url.clone(), t.title.clone());
-        let back = Some(()).filter(|_| self.prefs.on("tabs.closeGoesBack")).and_then(|_| self.tabs.iter().filter(|t| t.id != id && t.order > 0).max_by_key(|t| t.order)).map(|t| t.id);
+        let (page, private) = ((t.url.clone(), t.title.clone()), t.private);
+        let back = Some(()).filter(|_| self.prefs.on("tabs.closeGoesBack")).and_then(|_| self.tabs.iter().filter(|t| t.id != id && t.order > 0 && t.space == self.space).max_by_key(|t| t.order)).map(|t| t.id);
+        // Among tiles the keys go to the one you were on before.
+        let back = self.mate(id).or(back);
+        let alone = self.group(id).is_none();
         if pinned {
             // A pin stays in the column. Closing it only puts its page away.
+            self.ungroup(id);
             if id == self.active {
-                match back.or_else(|| self.tabs.iter().find(|t| !t.pinned).map(|t| t.id)) {
+                match back.or_else(|| self.tabs.iter().find(|t| !t.pinned && t.space == self.space).map(|t| t.id)) {
                     Some(other) => self.activate(other),
                     None => self.new_tab(),
                 }
             }
+            // Nor may a new tab take it for its neighbour.
+            self.ungroup(id);
+            // A new tab may have moved it along.
+            let at = self.at(id);
             let mut t = self.tabs.remove(at);
             self.park(&mut t);
             self.tabs.insert(at, t);
-            self.dirty = true;
+            self.show();
             return;
         }
-        if blank && self.tabs.len() - self.pins() == 1 {
-            // The last, empty tab.
-            if !self.prefs.on("tabs.keepWindow") {
+        if blank && alone && self.end() - self.pins() == 1 {
+            // The last, empty tab. Another workspace may still have some.
+            if let Some(other) = self.latest_elsewhere() {
+                self.activate(other);
+                self.tabs.retain(|t| t.id != id);
+                self.dirty = true;
+            } else if !self.prefs.on("tabs.keepWindow") {
                 self.close_asked();
             }
             return;
         }
-        if address::is_web(&page.0) {
+        if address::is_web(&page.0) && !private {
             self.closed.push(page);
         }
+        self.ungroup(id);
         let mut gone = self.tabs.remove(at);
         self.park(&mut gone);
         self.dirty = true;
+        if private && self.tabs.iter().all(|t| !t.private || t.blank()) {
+            self.private = None;
+        }
         if id == self.active {
             if std::mem::take(&mut self.page_full) {
                 self.update_full();
             }
-            match back.or_else(|| self.tabs.get(at.min(self.tabs.len().saturating_sub(1))).filter(|t| !t.pinned).map(|t| t.id)) {
+            let (pins, end) = (self.pins(), self.end());
+            match back.or_else(|| (end > pins).then(|| self.tabs[at.clamp(pins, end - 1)].id)) {
                 Some(next) => self.activate(next),
                 None => self.new_tab(),
             }
+        } else {
+            self.show();
         }
         self.save_soon();
     }
@@ -776,8 +906,9 @@ impl App {
     /// Puts a tab's page away and keeps the tab. Returns the view.
     fn unload(&self, t: &mut Tab) -> Option<webkit::WebView> {
         let view = t.view.take();
-        if let Some(v) = &view {
-            self.card.remove(v);
+        if let Some(frame) = t.frame.take() {
+            frame.empty();
+            self.pages.remove_overlay(&frame);
         }
         // Nothing is shown now, so the tab is where it was going.
         let to = t.going().to_string();
@@ -787,14 +918,21 @@ impl App {
         }
         (t.pending, t.target, t.upgrade, t.kept) = (None, None, None, None);
         (t.number, t.painted, t.loading, t.asleep, t.starting, t.failed, t.excuse, t.posted) = (0, false, false, false, false, false, false, false);
+        (t.audible, t.muted) = (false, false);
+        // A moment later, so that several tabs closed together are one job.
+        if view.is_some() && !self.tidying.replace(true) {
+            after(2000, |a| {
+                a.tidying.set(false);
+                a.end_spares(|_| ());
+            });
+        }
         view
     }
 
     /// Closes the window, after a question if there is a reason to ask one.
     fn close_asked(&mut self) {
         let busy = self.parked.iter().map(|p| &p.1).chain(self.tabs.iter().map(|t| &t.files)).any(|f| f.get() > 0);
-        // An interface that is down can't ask.
-        if !self.ui_ready || !busy && !self.prefs.on("quit.confirm") {
+        if !busy && !self.prefs.on("quit.confirm") {
             return close_window();
         }
         self.present();
@@ -817,6 +955,10 @@ impl App {
             Question::Clear(what) if yes => self.clear(what),
             Question::Allow(request, host, what) => {
                 if yes { request.allow() } else { request.deny() }
+                // Private tabs ask each time.
+                if self.active().private {
+                    return self.focus_now();
+                }
                 self.allowed.insert((host, what), yes);
             }
             Question::Leave(url) if yes => gtk::UriLauncher::new(&url).launch(Some(&self.window), gio::Cancellable::NONE, |done| {
@@ -831,19 +973,26 @@ impl App {
 
     fn reopen(&mut self) {
         let Some((url, title)) = self.closed.pop() else { return self.toast("No closed tab to bring back") };
-        let at = self.tabs.len();
+        let (at, from) = (self.end(), self.active);
         let id = self.add_tab(&url, at);
         self.tab_mut(id).title = title;
+        self.welcome(id, from);
         self.activate(id);
     }
 
     fn step(&mut self, by: usize) {
-        let next = self.tabs[(self.at(self.active) + by) % self.tabs.len()].id;
+        let (start, _, end) = self.span(self.space);
+        let next = self.tabs[start + (self.at(self.active) - start + by) % (end - start)].id;
         self.activate(next);
     }
 
+    fn step_back(&mut self) {
+        let (start, _, end) = self.span(self.space);
+        self.step(end - start - 1);
+    }
+
     fn pin(&mut self, id: u32) {
-        if self.tab(id).is_none_or(|t| t.blank()) {
+        if self.tab(id).is_none_or(|t| t.blank() || t.private || t.space != self.space) {
             return;
         }
         let mut t = self.tabs.remove(self.at(id));
@@ -855,24 +1004,29 @@ impl App {
 
     fn move_tab(&mut self, id: u32, to: usize) {
         let Some(t) = self.tab(id) else { return };
-        let (pinned, pins) = (t.pinned, self.pins());
-        let (low, high) = if pinned { (0, pins - 1) } else { (pins, self.tabs.len() - 1) };
+        if t.space != self.space {
+            return;
+        }
+        let (pinned, (start, pins, end)) = (t.pinned, self.span(self.space));
+        let (low, high) = if pinned { (start, pins - 1) } else { (pins, end - 1) };
         let t = self.tabs.remove(self.at(id));
-        self.tabs.insert(to.clamp(low, high), t);
+        self.tabs.insert(start.saturating_add(to).clamp(low, high), t);
         self.dirty = true;
         self.save_soon();
     }
 
     fn duplicate(&mut self, id: u32) {
         let Some(t) = self.tab(id).filter(|t| !t.blank()) else { return };
-        let (url, title, at) = (t.url.clone(), t.title.clone(), (self.at(id) + 1).max(self.pins()));
+        let (url, title, private, at) = (t.url.clone(), t.title.clone(), t.private, (self.at(id) + 1).max(self.pins()));
         let copy = self.add_tab(&url, at);
-        self.tab_mut(copy).title = title;
+        let t = self.tab_mut(copy);
+        (t.title, t.private) = (title, private);
+        self.welcome(copy, id);
         self.activate(copy);
     }
 
     fn close_others(&mut self, id: u32) {
-        for other in self.tabs.iter().filter(|t| t.id != id && !t.pinned).map(|t| t.id).collect::<Vec<_>>() {
+        for other in self.tabs.iter().filter(|t| t.id != id && !t.pinned && t.space == self.space).map(|t| t.id).collect::<Vec<_>>() {
             self.close(other);
         }
         self.activate(id);
@@ -888,9 +1042,34 @@ impl App {
         let Some(t) = self.tab(id) else { return };
         let mut items = vec![];
         if !t.blank() {
-            items.extend([json!({"id": "pin", "label": if t.pinned { "Unpin" } else { "Pin" }}), json!({"id": "duplicate", "label": "Duplicate"}), json!({"id": "copy", "label": "Copy address"}), json!({"sep": true})]);
+            if !t.private {
+                items.push(json!({"id": "pin", "label": if t.pinned { "Unpin" } else { "Pin" }}));
+                items.push(json!({"id": "mark", "label": if self.store.bookmarked(&t.url) { "Remove bookmark" } else { "Bookmark" }}));
+            }
+            items.extend([json!({"id": "duplicate", "label": "Duplicate"}), json!({"id": "copy", "label": "Copy address"})]);
+            if t.view.is_some() {
+                items.push(json!({"id": "mute", "label": if t.muted { "Unmute" } else { "Mute" }}));
+            }
+            items.push(json!({"sep": true}));
+            if id != self.active && !self.active().blank() && self.group(self.active).is_none_or(|g| !g.has(id)) {
+                items.push(json!({"id": "beside", "label": "Open beside this page"}));
+            }
         }
-        if self.tabs.iter().any(|o| o.id != id && !o.pinned) {
+        if let Some(g) = self.group(id) {
+            let float = g.floating(id);
+            items.push(json!({"id": "tiles.big", "label": if g.big { "Show all tiles" } else { "Make it large" }}));
+            if float || g.tiled().len() > 1 {
+                items.push(json!({"id": "tiles.lift", "label": if float { "Put back among the tiles" } else { "Float above the others" }}));
+            }
+            items.push(json!({"id": "tiles.leave", "label": "Take out of the tiles"}));
+        }
+        if !t.blank() {
+            let others = self.spaces().into_iter().map(|s| s.0).filter(|n| *n != t.space);
+            items.extend(others.map(|n| json!({"id": format!("space {n}"), "label": format!("Move to workspace {n}")})));
+            items.extend(self.free_space().map(|n| json!({"id": format!("space {n}"), "label": "Move to a new workspace"})));
+            items.push(json!({"sep": true}));
+        }
+        if self.tabs.iter().any(|o| o.id != id && !o.pinned && o.space == self.space) {
             items.push(json!({"id": "others", "label": "Close other tabs"}));
         }
         items.push(json!({"id": "close", "label": if t.pinned { "Put page away" } else { "Close" }}));
@@ -902,15 +1081,63 @@ impl App {
 
     fn menu_picked(&mut self, token: u32, pick: Option<String>) {
         let Some((_, id)) = self.menu.take_if(|m| m.0 == token) else { return };
+        // The menu of a tab that is out of sight by now.
+        let pick = pick.filter(|_| self.tab(id).is_some_and(|t| t.space == self.space));
         match pick.as_deref() {
             Some("pin") => self.pin(id),
             Some("duplicate") => self.duplicate(id),
             Some("copy") => self.copy_address(id),
             Some("others") => self.close_others(id),
             Some("close") => self.close(id),
-            _ => {}
+            Some("mark") => self.bookmark(id),
+            Some("mute") => self.mute(id),
+            Some("beside") => {
+                if self.tile(id, self.active, None) { self.activate(id) } else { self.toast("There's no room for another tile here") }
+            }
+            Some(what) if what.starts_with("tiles.") => {
+                self.activate(id);
+                self.run_tiles(what);
+            }
+            Some(what) => _ = what.strip_prefix("space ").and_then(|n| n.parse().ok()).map(|n| self.send_to_space(id, n)),
+            None => {}
         }
         self.focus_now();
+    }
+
+    fn bookmark(&mut self, id: u32) {
+        let Some(t) = self.tab(id).filter(|t| address::is_web(&t.url)) else { return };
+        let (url, title) = (t.url.clone(), if t.title.is_empty() { bare(&t.url).to_string() } else { t.title.clone() });
+        let kept = self.store.bookmark(&url, &title);
+        self.dirty = true;
+        self.toast(if kept { "Bookmarked" } else { "Bookmark removed" });
+    }
+
+    fn mute(&mut self, id: u32) {
+        if let Some(v) = self.tab(id).and_then(|t| t.view.as_ref()) {
+            v.set_is_muted(!v.is_muted());
+        }
+    }
+
+    /// The whole page, not only what is on screen, as a PNG in the downloads folder.
+    fn picture(&mut self) {
+        let t = self.active();
+        let name = format!("{}.png", t.host().replace([':', '[', ']'], "_"));
+        let Some(view) = t.view.clone().filter(|_| t.painted && !t.failed) else { return };
+        view.snapshot(webkit::SnapshotRegion::FullDocument, webkit::SnapshotOptions::NONE, gio::Cancellable::NONE, move |taken| {
+            later(move |a| {
+                let folder = PathBuf::from(a.prefs.text("downloads"));
+                let Ok(picture) = taken else { return a.toast("This page couldn't be saved as a picture") };
+                // A long page takes a while to pack, and Drift goes on meanwhile.
+                std::thread::spawn(move || {
+                    _ = std::fs::create_dir_all(&folder);
+                    let path = free_path(&folder, &name);
+                    let saved = picture.save_to_png(&path).is_ok();
+                    glib::MainContext::default().invoke(move || {
+                        later(move |a| a.toast(&if saved { format!("Saved {}", path.file_name().unwrap_or_default().to_string_lossy()) } else { "The picture couldn't be saved in your downloads folder".into() }))
+                    });
+                });
+            })
+        });
     }
 
     // ---------- Pages ----------
@@ -949,6 +1176,7 @@ impl App {
     fn make_view(&mut self, id: u32, opener: Option<&webkit::WebView>) -> webkit::WebView {
         self.views += 1;
         let number = self.views;
+        self.load_blocker();
         let content = webkit::UserContentManager::new();
         let s = webkit::Settings::new();
         s.set_enable_developer_extras(true);
@@ -957,15 +1185,19 @@ impl App {
         s.set_enable_media_stream(true);
         // So that Drift hears of them all, and can say when it refused one.
         s.set_javascript_can_open_windows_automatically(true);
-        let builder = webkit::WebView::builder().user_content_manager(&content).settings(&s).hexpand(true).vexpand(true).visible(false);
+        let builder = webkit::WebView::builder().user_content_manager(&content).settings(&s).hexpand(true).vexpand(true);
         let view = match opener {
             Some(opener) => builder.related_view(opener).build(),
-            None => builder.network_session(&self.network).build(),
+            None => {
+                let private = self.tab(id).is_some_and(|t| t.private);
+                builder.web_context(&context()).network_session(&if private { self.private_network() } else { self.network() }).build()
+            }
         };
         self.set_up_page(&view, &content, id, number);
-        self.card.append(&view);
+        let frame = Frame::around(&view, "card");
+        self.pages.add_overlay(&frame);
         let t = self.tab_mut(id);
-        (t.view, t.number) = (Some(view.clone()), number);
+        (t.view, t.frame, t.number) = (Some(view.clone()), Some(frame), number);
         self.page_scripts(id);
         self.page_filter(id);
         self.zoom_page(id);
@@ -1037,6 +1269,8 @@ impl App {
         });
         view.connect_uri_notify(move |_| later(move |a| a.moved(id, number)));
         view.connect_title_notify(move |_| later(move |a| a.titled(id, number)));
+        view.connect_is_playing_audio_notify(move |_| later(move |a| a.heard(id, number)));
+        view.connect_is_muted_notify(move |_| later(move |a| a.heard(id, number)));
         view.connect_favicon_notify(move |_| later(move |a| a.load_icon(id, number)));
         view.connect_enter_fullscreen(move |_| {
             // The engine makes the window fill the screen; Drift clears everything else away.
@@ -1151,7 +1385,7 @@ impl App {
         if let Some(c) = self.prefs.on("privacy.clickIDs").then(|| address::without_click_ids(&url)).flatten() {
             url = c;
         }
-        if behind && self.prefs.on("tabs.lazy") {
+        if behind && self.prefs.on("tabs.lazy") && !self.tab(opener).is_some_and(|t| t.private) {
             let at = self.place(Some(opener));
             self.add_tab(&url, at);
             return self.save_soon();
@@ -1173,12 +1407,14 @@ impl App {
         let url = text(action.request().and_then(|r| r.uri()));
         let at = self.place(Some(opener));
         // Until the page is there, the one that asked for it can fill the window, so it bears no other name.
+        let private = self.tab(opener).is_some_and(|t| t.private);
         let id = self.add_tab("about:blank", at);
         let t = self.tab_mut(id);
-        (t.loading, t.pending) = (true, address::is_web(&url).then_some(url));
+        (t.loading, t.pending, t.private) = (true, address::is_web(&url).then_some(url), private);
         let made = self.make_view(id, Some(view));
         self.save_soon();
         if ours != Some(true) {
+            self.welcome(id, opener);
             self.activate(id);
         }
         Some(made)
@@ -1210,9 +1446,11 @@ impl App {
         }
         self.titled(id, number);
         self.zoom_page(id);
+        if self.visible().contains(&id) {
+            self.show();
+        }
         if id == self.active {
             self.close_find();
-            self.show();
             self.focus_now();
         }
         self.dirty = true;
@@ -1231,7 +1469,7 @@ impl App {
             self.moved(id, number);
             self.titled(id, number);
         }
-        let Some(t) = self.tab(id).filter(|_| painted && !failed) else { return };
+        let Some(t) = self.tab(id).filter(|t| painted && !failed && !t.private) else { return };
         let (url, title) = (t.url.clone(), t.title.clone());
         self.store.remember(&url, &title, true);
         self.save_soon();
@@ -1290,8 +1528,8 @@ impl App {
         let title = t.view.as_ref().map(|v| text(v.title())).unwrap_or_default();
         // A page without a title is not named after its address.
         t.title = if bare(&t.url) == bare(&title) { String::new() } else { title };
-        let (url, title, failed) = (t.url.clone(), t.title.clone(), t.failed);
-        if !failed {
+        let (url, title, unkept) = (t.url.clone(), t.title.clone(), t.failed || t.private);
+        if !unkept {
             self.store.remember(&url, &title, false);
         }
         self.dirty = true;
@@ -1329,9 +1567,18 @@ impl App {
         let png = icon.save_to_png_bytes().to_vec();
         if let Some(url) = store::data_url(&png) {
             t.icon = Some(url);
-            self.store.keep_icon(&host, png);
+            if !t.private {
+                self.store.keep_icon(&host, png);
+            }
             self.dirty = true;
         }
+    }
+
+    fn heard(&mut self, id: u32, number: u32) {
+        let Some(t) = self.seen_in(id, number) else { return };
+        let Some((audible, muted)) = t.view.as_ref().map(|v| (v.is_playing_audio(), v.is_muted())) else { return };
+        (t.audible, t.muted) = (audible, muted);
+        self.dirty = true;
     }
 
     // ---------- What pages may use ----------
@@ -1353,12 +1600,13 @@ impl App {
             return request.deny();
         };
         let Some(host) = self.tab(id).map(|t| t.host()).filter(|h| !h.is_empty()) else { return request.deny() };
-        match self.allowed.get(&(host.clone(), what)) {
+        let private = self.tab(id).is_some_and(|t| t.private);
+        match self.allowed.get(&(host.clone(), what)).filter(|_| !private) {
             Some(true) => request.allow(),
             Some(false) => request.deny(),
             // A page that isn't in front, or that asks over another question, is refused for now.
-            None if id != self.active || self.question.is_some() || !self.ui_ready => request.deny(),
-            None => self.ask(Question::Allow(request, host.clone(), what), &format!("Let {host} use {what}?"), "Drift asks once, and forgets the answer when it closes.", "Allow"),
+            None if id != self.active || self.question.is_some() => request.deny(),
+            None => self.ask(Question::Allow(request, host.clone(), what), &format!("Let {host} use {what}?"), if private { "A private tab asks each time." } else { "Drift asks once, and forgets the answer when it closes." }, "Allow"),
         }
     }
 
@@ -1473,7 +1721,7 @@ impl App {
         }
         match key {
             "J" => self.step(1),
-            "K" => self.step(self.tabs.len() - 1),
+            "K" => self.step_back(),
             "D" => self.close(self.active),
             "/" | "Space" => self.new_tab_key(),
             "Backspace" => self.run("tabs.back"),
@@ -1497,15 +1745,23 @@ impl App {
     }
 
     fn zoom_by(&mut self, factor: f64) {
-        let host = self.active().host();
-        if host.is_empty() {
-            return;
+        self.zoom_on(self.active, factor);
+    }
+
+    fn zoom_on(&mut self, id: u32, factor: f64) {
+        let Some((host, private)) = self.tab(id).map(|t| (t.host(), t.private)).filter(|t| !t.0.is_empty()) else { return };
+        if private {
+            // How large a private page was is nobody's business later.
+            let Some(v) = self.tab(id).and_then(|t| t.view.as_ref()) else { return };
+            let z = if factor == 1.0 { self.prefs.num("pageZoom") } else { ((v.zoom_level() * factor * 100.0).round() / 100.0).clamp(0.25, 5.0) };
+            v.set_zoom_level(z);
+            return self.toast(&format!("{}%", (z * 100.0).round()));
         }
         let first = self.prefs.num("pageZoom");
         let z = if factor == 1.0 { first } else { ((self.zoom_of(&host) * factor * 100.0).round() / 100.0).clamp(0.25, 5.0) };
         if (z - first).abs() < 0.005 { self.store.zoom.remove(&host) } else { self.store.zoom.insert(host.clone(), z) };
         self.store.save_zoom();
-        for t in self.tabs.iter().filter(|t| t.host() == host) {
+        for t in self.tabs.iter().filter(|t| t.host() == host && !t.private) {
             self.zoom_page(t.id);
         }
         self.toast(&format!("{}%", (z * 100.0).round()));
@@ -1528,6 +1784,10 @@ impl App {
         self.focus_page();
         self.eval(id, scripts::PICK, move |a, picked| {
             let Some(picked) = picked.filter(|p| !p.is_empty()) else { return };
+            if a.tab(id).is_some_and(|t| t.private) {
+                // Until the page is left: nothing of a private tab is written down.
+                return a.eval(id, &scripts::hide(&json!({&host: [picked]}).to_string()), |_, _| {});
+            }
             a.store.hidden.entry(host).or_default().push(picked);
             a.store.save_hidden();
             a.all_scripts();
@@ -1648,9 +1908,13 @@ impl App {
     }
 
     fn close_find(&self) {
+        self.close_find_in(self.active);
+    }
+
+    fn close_find_in(&self, id: u32) {
         if self.find.bar.is_visible() {
             self.find.bar.set_visible(false);
-            _ = self.page().and_then(|p| p.find_controller()).map(|f| f.search_finish());
+            _ = self.tab(id).and_then(|t| t.view.as_ref()?.find_controller()).map(|f| f.search_finish());
         }
     }
 
@@ -1663,11 +1927,13 @@ impl App {
     /// Puts tabs left alone to sleep, and closes those left alone much longer.
     fn tick(&mut self) {
         let (time, sleep, life) = (store::now(), self.prefs.sleep_after().map(|m| m * 60), self.life());
+        let visible = self.visible();
+        self.tabs.iter_mut().filter(|t| visible.contains(&t.id)).for_each(|t| t.seen = time);
         let due = |t: &Tab, after: Option<u64>| after.is_some_and(|a| t.seen + a < time);
         let idle: Vec<(u32, bool, bool)> = self
             .tabs
             .iter()
-            .filter(|t| t.id != self.active && !t.pinned && !t.blank() && t.files.get() == 0)
+            .filter(|t| !visible.contains(&t.id) && !t.pinned && !t.blank() && t.files.get() == 0)
             .filter(|t| !t.view.as_ref().is_some_and(|v| v.is_playing_audio()))
             .map(|t| (t.id, due(t, life), due(t, sleep) && t.painted && !t.loading && !t.posted))
             .collect();
@@ -1676,7 +1942,7 @@ impl App {
                 self.close(id);
             } else if over || tired {
                 self.eval(id, scripts::BUSY, move |a, said| {
-                    if said.as_deref() != Some("idle") || a.active == id || a.tab(id).is_none() {
+                    if said.as_deref() != Some("idle") || a.visible().contains(&id) || a.tab(id).is_none() {
                     } else if over {
                         a.close(id);
                     } else {
@@ -1728,9 +1994,17 @@ impl App {
         }
         let q = query.trim();
         let past = |v: &store::Visit| json!({"kind": "history", "title": if v.title.is_empty() { bare(&v.url) } else { &v.title }, "sub": bare(&v.url), "url": v.url, "tab": null, "icon": self.store.icon(&address::host(&v.url))});
+        let mark = |b: &store::Bookmark| json!({"kind": "bookmark", "title": b.title, "sub": bare(&b.url), "url": b.url, "tab": null, "icon": self.store.icon(&address::host(&b.url))});
         let mut ask = None;
         self.rows = match mode {
-            Mode::Tabs => self.tabs.iter().filter(|t| !t.blank() && matches(q, &t.title, &t.url)).take(8).map(|t| json!({"kind": "tab", "title": if t.title.is_empty() { bare(&t.url) } else { &t.title }, "sub": t.host(), "url": t.url, "tab": t.id})).collect(),
+            Mode::Tabs => self.tabs.iter().filter(|t| !t.blank() && matches(q, &t.title, &t.url)).take(8).map(|t| json!({"kind": "tab", "title": if t.title.is_empty() { bare(&t.url) } else { &t.title }, "sub": if t.space == self.space { t.host() } else { format!("Workspace {} · {}", t.space, t.host()) }, "url": t.url, "tab": t.id, "icon": t.icon})).collect(),
+            Mode::Bookmarks => self.store.marks(q, 50).into_iter().map(mark).collect(),
+            Mode::Commands => {
+                let list = self.keys.list();
+                let all = list.as_array().map(Vec::as_slice).unwrap_or_default().iter().filter(|c| c["id"] != "app.commands");
+                let fits = |c: &&Value| matches(q, c["title"].as_str().unwrap_or(""), c["group"].as_str().unwrap_or(""));
+                all.filter(fits).map(|c| json!({"kind": "command", "id": c["id"], "title": c["title"], "sub": c["keys"], "url": null, "tab": null})).collect()
+            }
             Mode::History => self.store.recent(q, 8).into_iter().map(past).collect(),
             Mode::Address if q.is_empty() => vec![],
             Mode::Address => {
@@ -1739,10 +2013,12 @@ impl App {
                     let to = address::written(&k.template);
                     vec![json!({"kind": "keyword", "title": rest, "sub": format!("Search {}", bare(&address::host(&to))), "url": address::search(&to, rest), "tab": null})]
                 } else {
-                    if self.prefs.on("search.suggest") && address::sendable(q) {
+                    if self.prefs.on("search.suggest") && !self.active().private && address::sendable(q) {
                         ask = address::suggest_engine(&self.prefs.text("search.engine"), &self.prefs.text("search.customSuggest")).map(|t| address::search(&t, q));
                     }
-                    self.store.places(q, 6).into_iter().map(past).collect()
+                    let marks = self.store.marks(q, 3);
+                    let places = self.store.places(q, 6).into_iter().filter(|v| marks.iter().all(|b| b.url != v.url)).map(past).collect::<Vec<_>>();
+                    marks.iter().map(|b| mark(b)).chain(places).take(7).collect()
                 }
             }
         };
@@ -1761,7 +2037,7 @@ impl App {
     }
 
     fn suggested(&mut self, asked: String, words: Vec<String>) {
-        if asked != self.asked.trim() || words.is_empty() || !self.prefs.on("search.suggest") {
+        if asked != self.asked.trim() || words.is_empty() || !self.prefs.on("search.suggest") || self.active().private {
             return;
         }
         self.rows.retain(|r| r["kind"] != "suggest");
@@ -1789,8 +2065,10 @@ impl App {
         let Some(url) = url.filter(|u| address::is_web(u)) else { return };
         let mut id = self.active;
         if self.field_new {
-            let at = self.place(None);
+            let (at, private, from) = (self.place(None), self.active().private, id);
             id = self.add_tab("", at);
+            self.tab_mut(id).private = private;
+            self.welcome(id, from);
             self.open(id, &url);
             return self.activate(id);
         }
@@ -1802,22 +2080,11 @@ impl App {
 
     // ---------- Commands ----------
 
-    fn command(&mut self, cmd: Cmd) {
+    pub fn command(&mut self, cmd: Cmd) {
         if self.tabs.is_empty() {
             return;
         }
         match cmd {
-            Cmd::Ready => {
-                self.ui_ready = true;
-                self.ui.set_regions(vec![]);
-                self.send(self.prefs.message());
-                self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
-                self.dirty = true;
-                self.sent = Instant::now() - FRAME;
-                self.flush();
-                self.focus_now();
-            }
-            Cmd::Regions { rects } => self.ui.set_regions(rects.iter().take(64).map(|r| Area { x: r.x, y: r.y, w: r.w, h: r.h }).collect()),
             Cmd::Activate { id } => self.activate(id),
             Cmd::Close { id } => {
                 self.close(id);
@@ -1828,7 +2095,6 @@ impl App {
                 self.move_tab(id, to);
                 self.focus_now();
             }
-            Cmd::Pin { id } => self.pin(id),
             Cmd::Tabmenu { id, x, y } => self.tab_menu(id, x, y),
             Cmd::MenuPick { token, id } => self.menu_picked(token, id),
             Cmd::Answer { token, yes } => self.answered(token, yes),
@@ -1853,11 +2119,6 @@ impl App {
                 self.layout();
             }
             Cmd::Set { key, value } => self.set(&key, value),
-            Cmd::Reset { key } => {
-                if let Some(value) = Prefs::default_of(&key) {
-                    self.set(&key, value);
-                }
-            }
             Cmd::Action { id } => self.action(&id),
             Cmd::Bind { id, keys } => {
                 match self.keys.bind(&id, keys.as_deref()) {
@@ -1872,15 +2133,26 @@ impl App {
                 }
                 self.send(json!({"type": "shortcuts", "items": self.keys.list()}));
             }
-            Cmd::Recording { on } => self.recording = on,
             Cmd::SettingsOpen { page } => self.open_settings(page),
             Cmd::SettingsClose => {
                 self.settings = false;
-                self.recording = false;
                 self.dirty = true;
                 self.focus_now();
             }
-            Cmd::FocusPage => self.focus_now(),
+            Cmd::Run { id } => {
+                self.close_field();
+                if id != "app.commands" {
+                    self.run(&id);
+                }
+            }
+            Cmd::Mute { id } => self.mute(id),
+            Cmd::Space { n } => self.go_space(n),
+            Cmd::TileGrab { id } => self.grab(id),
+            Cmd::TileFocus { id } => {
+                if self.visible().contains(&id) {
+                    self.activate(id);
+                }
+            }
         }
     }
 
@@ -1952,7 +2224,7 @@ impl App {
                 self.focus_now();
             }
             "tabs.next" => self.step(1),
-            "tabs.previous" => self.step(self.tabs.len() - 1),
+            "tabs.previous" => self.step_back(),
             "tabs.search" => self.open_field(Mode::Tabs, false),
             "tabs.pin" => self.pin(active),
             "tabs.duplicate" => self.duplicate(active),
@@ -1961,6 +2233,13 @@ impl App {
             "history.show" => self.open_field(Mode::History, false),
             "history.downloads" => self.downloads(),
             "history.clear" => self.action("clear.history"),
+            "app.commands" => self.open_field(Mode::Commands, false),
+            "bookmarks.show" => self.open_field(Mode::Bookmarks, false),
+            "bookmarks.add" => self.bookmark(active),
+            "file.newPrivate" => self.new_private(),
+            "page.picture" => self.picture(),
+            "tabs.mute" => self.mute(active),
+            _ if id.starts_with("tiles.") || id.starts_with("space.") => self.run_tiles(id),
             _ => {}
         }
     }
@@ -1970,11 +2249,13 @@ impl App {
         let repeat = self.held.replace(code) == Some(code);
         let focused = gtk::prelude::GtkWindowExt::focus(&self.window);
         let on = |w: &gtk::Widget| focused.as_ref().is_some_and(|f| f == w || f.is_ancestor(w));
-        let (in_page, in_find) = (on(self.card.upcast_ref()), on(self.find.bar.upcast_ref()));
-        if self.recording && !in_page && !in_find {
-            return false;
-        }
+        let in_page = self.tabs.iter().filter_map(|t| t.frame.as_ref()).any(|f| on(f.upcast_ref()));
+        let in_find = on(self.find.bar.upcast_ref());
         let Some(name) = name_of(key, code) else { return false };
+        if self.ui.recording() {
+            later(move |a| if !repeat { a.ui.record(&name, state) });
+            return true;
+        }
         let combo = Combo::new(state.contains(gdk::ModifierType::CONTROL_MASK), state.contains(gdk::ModifierType::ALT_MASK), state.contains(gdk::ModifierType::SHIFT_MASK), &name);
         if in_page && name == "Enter" {
             self.press = Some(Instant::now());
@@ -1991,22 +2272,38 @@ impl App {
             });
             return true;
         }
+        if name == "Escape" && self.ui.let_go() {
+            return true;
+        }
+        if name == "Escape" && self.carry.is_some() {
+            later(|a| a.let_go());
+            return true;
+        }
         if name == "Escape" && in_page && self.active().loading && self.prefs.on("keys.escapeStops") {
             later(|a| a.stop());
             return true;
         }
         if let Some(n) = combo.tab_number() {
-            let id = if n == 9 { self.tabs.last() } else { self.tabs.get(n - 1) }.map(|t| t.id);
+            let (start, _, end) = self.span(self.space);
+            let here = &self.tabs[start..end];
+            let id = if n == 9 { here.last() } else { here.get(n - 1) }.map(|t| t.id);
             later(move |a| id.into_iter().for_each(|id| a.activate(id)));
+            return true;
+        }
+        if let Some(n) = combo.space_number() {
+            if !repeat {
+                later(move |a| if combo.shift { a.send_to_space(a.active, n) } else { a.go_space(n) });
+            }
             return true;
         }
         let Some(id) = self.keys.find(&combo) else { return self.keys.given_up(&combo) };
         // Settings has a search of its own.
         if id == "edit.find" && self.settings {
-            return false;
+            later(|a| a.ui.find_setting());
+            return true;
         }
         // A held key counts once, except where going on is the point.
-        if !repeat || ["tabs.next", "tabs.previous", "view.zoomIn", "view.zoomOut"].contains(&id) {
+        if !repeat || ["tabs.next", "tabs.previous", "view.zoomIn", "view.zoomOut"].contains(&id) || id.starts_with("tiles.push") {
             later(move |a| a.run(id));
         }
         true
@@ -2032,6 +2329,8 @@ impl App {
                 self.dress();
                 self.layout();
             }
+            "tiles.style" => self.restyle(),
+            "tiles.gap" => self.layout(),
             "sites.keep" => self.engine_settings(),
             "privacy.gpc" | "privacy.clickIDs" | "keys.backspaceBack" | "keys.singleNavigation" => self.all_scripts(),
             "privacy.httpsFirst" => self.http_only.clear(),
@@ -2054,6 +2353,29 @@ impl App {
                     }
                 });
             }
+            "bookmarks.import" => {
+                let kinds = gtk::FileFilter::new();
+                kinds.set_name(Some("Bookmarks file"));
+                ["html", "htm"].iter().for_each(|k| kinds.add_suffix(k));
+                let folder = gio::File::for_path(self.prefs.text("downloads"));
+                let dialog = gtk::FileDialog::builder().title("Bring bookmarks in").default_filter(&kinds).initial_folder(&folder).build();
+                return dialog.open(Some(&self.window), gio::Cancellable::NONE, |file| {
+                    if let Some(path) = file.ok().and_then(|f| f.path()) {
+                        later(move |a| a.import(&path));
+                    }
+                });
+            }
+            "bookmarks.export" => {
+                let folder = gio::File::for_path(self.prefs.text("downloads"));
+                let dialog = gtk::FileDialog::builder().title("Save bookmarks").initial_name("Drift bookmarks.html").initial_folder(&folder).build();
+                let text = self.store.export();
+                return dialog.save(Some(&self.window), gio::Cancellable::NONE, move |to| {
+                    if let Some(path) = to.ok().and_then(|f| f.path()) {
+                        let done = std::fs::write(path, text).is_ok();
+                        later(move |a| a.toast(if done { "Bookmarks saved" } else { "They couldn't be saved there" }));
+                    }
+                });
+            }
             "clear.history" => (Clear::History, "Clear your history?", "Every address you have been to is forgotten. Zoom and hidden things you set for a site are kept. This can't be undone.", "Clear"),
             "clear.cookies" => (Clear::Cookies, "Clear cookies and sign-ins?", "This signs you out of every site and can't be undone.", "Sign out"),
             "clear.cache" => (Clear::Cache, "Clear the cache?", "Only the saved copies of pages' pictures and files go.", "Clear"),
@@ -2062,10 +2384,26 @@ impl App {
         self.ask(Question::Clear(what), title, detail, yes);
     }
 
+    fn import(&mut self, file: &Path) {
+        let said = match std::fs::read(file) {
+            Ok(text) => match self.store.import(&String::from_utf8_lossy(&text)) {
+                0 => "No new bookmarks in that file".into(),
+                1 => "Added 1 bookmark".into(),
+                n => format!("Added {n} bookmarks"),
+            },
+            Err(e) => {
+                self.log("bookmarks", e);
+                "That file couldn't be read".into()
+            }
+        };
+        self.dirty = true;
+        self.toast(&said);
+    }
+
     fn clear(&mut self, what: Clear) {
         use webkit::WebsiteDataTypes as Data;
         let cache = Data::DISK_CACHE | Data::MEMORY_CACHE;
-        let data = self.network.website_data_manager();
+        let data = self.network().website_data_manager();
         if what == Clear::History {
             self.store.clear_history();
             self.closed.clear();
@@ -2110,17 +2448,42 @@ impl App {
         }
     }
 
-    fn dress(&self) {
-        let (ground, ink, line) = if self.dark() { ("#1c1c1c", "#ededed", "#333") } else { ("#fff", "#171717", "#e8e8e8") };
+    fn dress(&mut self) {
         let (frame, radius) = (self.frame(), self.radius());
+        self.dressed = radius;
         // Pages go by this too when they ask for light or dark.
         if let Some(gtk) = gtk::Settings::default() {
             gtk.set_gtk_application_prefer_dark_theme(self.dark());
         }
+        // Greys come in pairs, light and dark. Those on the column are black or white let through, so they also sit well on a tint.
+        let dark = self.dark();
+        let two = |light: &'static str, night: &'static str| if dark { night } else { light };
+        let through = |light: f64, night: f64| if dark { format!("rgba(255,255,255,{night})") } else { format!("rgba(0,0,0,{light})") };
+        let colours = [
+            ("ground", two("#ffffff", "#1c1c1c").to_string()),
+            ("ink", two("#171717", "#ededed").into()),
+            ("muted", two("#707070", "#949494").into()),
+            ("faint", two("#d4d4d4", "#525252").into()),
+            ("hairline", two("#e8e8e8", "#333333").into()),
+            ("wash", two("#efefef", "#2d2d2d").into()),
+            ("hover", two("#f6f6f6", "#262626").into()),
+            ("lifted", two("#ffffff", "#3a3a3a").into()),
+            ("thumb", two("#ffffff", "#484848").into()),
+            ("accent", two("#2b6ae0", "#6b9dff").into()),
+            ("neon", "#00aeff".into()),
+            ("frame", format!("#{frame:06x}")),
+            ("c-wash", through(0.063, 0.087)),
+            ("c-hover", through(0.042, 0.06)),
+            ("c-tile", through(0.031, 0.043)),
+            ("c-pin", through(0.1, 0.124)),
+            ("c-muted", through(0.56, 0.546)),
+            ("c-faint", through(0.5, 0.45)),
+        ];
+        let colours: String = colours.iter().map(|(name, colour)| format!("@define-color {name} {colour};\n")).collect();
         self.css.load_from_string(&format!(
-            "window, .titlebar {{ background: #{frame:06x}; color: {ink}; box-shadow: none; }}
-             .card {{ background: {ground}; border-radius: {radius}px; }}
-             .find {{ background: {ground}; color: {ink}; border: 1px solid {line}; border-radius: 10px; padding: 5px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }}"
+            "{colours} window, .titlebar {{ background: @frame; color: @ink; box-shadow: none; }}
+             .card, .front.solid {{ background-color: @ground; }}
+             .card, .front, .face, .hint {{ border-radius: {radius}px; }}"
         ));
     }
 
@@ -2128,9 +2491,10 @@ impl App {
         if self.folded { "hidden" } else if self.prefs.on("sidebar.icons") { "icons" } else { "open" }
     }
 
-    /// The card's corners.
+    /// The card's corners, in the interface's pixels.
     fn radius(&self) -> f64 {
-        if self.is_full() || !self.prefs.on("layout.cards") { 0.0 } else { 10.0 }
+        let tiled = self.places.len() > 1 && self.prefs.num("tiles.gap") > 0.0;
+        if self.is_full() && !tiled || !self.prefs.on("layout.cards") { 0.0 } else { 10.0 }
     }
 
     /// The column's width, which always leaves the page some room.
@@ -2138,11 +2502,11 @@ impl App {
         self.side.unwrap_or_else(|| self.prefs.num("sidebar.width")).min(self.size.0 as f64 - 180.0).max(120.0)
     }
 
-    /// The page's place in the window.
-    fn card_now(&self) -> Area {
+    /// What the pages have of the window.
+    fn area_now(&self) -> Rect {
         let (w, h) = (self.size.0 as f64, self.size.1 as f64);
         if self.is_full() {
-            return Area { x: 0.0, y: 0.0, w, h };
+            return Rect { x: 0.0, y: 0.0, w, h };
         }
         let gap = if self.prefs.on("layout.cards") { 8.0 } else { 0.0 };
         let column = match self.fold() {
@@ -2151,7 +2515,7 @@ impl App {
             _ => gap,
         };
         let (left, right) = if self.prefs.text("sidebar.position") == "right" { (gap, column) } else { (column, gap) };
-        Area { x: left, y: 0.0, w: (w - left - right).max(1.0), h: (h - gap).max(1.0) }
+        Rect { x: left, y: 0.0, w: (w - left - right).max(1.0), h: (h - gap).max(1.0) }
     }
 
     /// Puts everything where it belongs for the window's size and the settings.
@@ -2159,27 +2523,18 @@ impl App {
         if self.size.0 == 0 {
             return;
         }
-        let c = self.card_now();
+        self.area = self.area_now();
+        let c = self.area;
         let (right, bottom) = (self.size.0 as f64 - c.x - c.w, self.size.1 as f64 - c.y - c.h);
         self.card.set_margin_start(c.x as i32);
         self.card.set_margin_end(right.max(0.0) as i32);
         self.card.set_margin_bottom(bottom.max(0.0) as i32);
-        self.find.bar.set_margin_top(10);
-        self.find.bar.set_margin_end(right.max(0.0) as i32 + 14);
-        self.ui.set_card(c);
-        self.dirty = true;
+        self.arrange(false);
     }
 
-    /// Puts the active tab's page in the card, and lets the others rest.
+    /// Puts the pages that belong on screen there, and lets the others rest.
     fn show(&mut self) {
-        for t in &self.tabs {
-            if let Some(v) = &t.view {
-                v.set_visible(t.id == self.active);
-                // It has its size from the start, but nothing to show yet.
-                v.set_opacity(if t.painted { 1.0 } else { 0.0 });
-            }
-        }
-        self.dirty = true;
+        self.arrange(true);
     }
 
     fn page_fullscreened(&mut self, id: u32, full: bool) {
@@ -2216,22 +2571,24 @@ impl App {
         if self.active().blank() || self.settings || self.field.is_some() || self.menu.is_some() || self.question.is_some() { self.focus_ui() } else { self.focus_page() }
     }
 
-    fn focus_ui(&self) {
-        self.ui.grab_focus();
+    /// Only what is on screen can have the keys, so the interface is brought up to date first.
+    fn focus_ui(&mut self) {
+        self.tell_state();
+        if !self.ui.focus() {
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
+        }
     }
 
     fn focus_page(&self) {
         if !self.page().is_some_and(|p| p.grab_focus()) {
-            self.focus_ui();
+            gtk::prelude::GtkWindowExt::set_focus(&self.window, gtk::Widget::NONE);
         }
     }
 
     // ---------- What the interface is told ----------
 
     fn send(&self, message: Value) {
-        if self.ui_ready {
-            self.ui.evaluate_javascript(&format!("driftHost({message})"), None, None, gio::Cancellable::NONE, |_| {});
-        }
+        self.ui.hear(message);
     }
 
     fn toast(&self, text: &str) {
@@ -2251,33 +2608,41 @@ impl App {
             self.waiting = true;
             return after(wait.as_millis().max(1) as u64, |a| a.waiting = false);
         }
+        self.tell_state();
+    }
+
+    fn tell_state(&mut self) {
         self.dirty = false;
         self.sent = Instant::now();
         let t = self.active();
-        let title = address::window_title(&t.url, &t.title);
+        let title = format!("{}{}", address::window_title(&t.url, &t.title), if t.private { " (private)" } else { "" });
         if title != self.title {
             self.window.set_title(Some(&title));
             self.title = title;
         }
         self.send(self.state());
+        self.pile();
+        self.rest();
     }
 
     fn state(&self) -> Value {
-        let (t, c) = (self.active(), self.card_now());
+        let (t, c) = (self.active(), self.card());
         let tabs: Vec<Value> = self
             .tabs
             .iter()
-            .map(|t| json!({"id": t.id, "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.view.is_some()}))
+            .filter(|t| t.space == self.space)
+            .map(|t| json!({"id": t.id, "private": t.private, "audible": t.audible, "muted": t.muted, "tiled": self.group(t.id).map(|g| g.pages()[0]), "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.view.is_some()}))
             .collect();
         use webkit::functions::{major_version, micro_version, minor_version};
         json!({
             "type": "state", "tabs": tabs, "active": self.active,
             "canBack": self.page().is_some_and(|p| p.can_go_back()), "canForward": self.page().is_some_and(|p| p.can_go_forward()),
             "blocking": self.prefs.on("shield") && (self.blocker.is_some() || !self.blocker_done),
+            "tiles": self.tiles_state(), "glide": !self.gliding.is_empty(), "space": self.space, "spaces": self.spaces().iter().map(|s| s.0).collect::<Vec<_>>(), "marked": self.store.bookmarked(&t.url), "private": t.private, "area": self.area,
             "fold": self.fold(), "side": self.side_now(), "fullscreen": self.is_full(), "dark": self.dark(), "tint": format!("#{:06x}", self.frame()),
             "card": {"x": c.x, "y": c.y, "w": c.w, "h": c.h, "r": self.radius()},
             "blank": t.blank(), "settings": self.settings,
-            "platform": {"version": env!("CARGO_PKG_VERSION"), "system": "The system", "engineName": "WebKitGTK", "engine": format!("{}.{}.{}", major_version(), minor_version(), micro_version()), "missing": ["float", "beside"]}
+            "platform": {"version": env!("CARGO_PKG_VERSION"), "system": "The system", "engineName": "WebKitGTK", "engine": format!("{}.{}.{}", major_version(), minor_version(), micro_version()), "missing": ["float"]}
         })
     }
 
@@ -2292,11 +2657,17 @@ impl App {
     fn session(&self) -> Session {
         // GTK remembers the size from before it filled the screen. Where the window is, only the desktop knows.
         let (w, h) = self.window.default_size();
+        let visible = self.visible();
+        // What is written is what can be read back, so that tiles name the right ones.
+        let kept: Vec<&Tab> = self.tabs.iter().filter(|t| !t.private && address::is_web(t.going())).collect();
+        // A private tab isn't there next time: the one before it is in front then.
+        let front = if self.active().private { self.latest(|t| !t.private && !t.blank()).unwrap_or(0) } else { self.active };
+        let places: HashMap<u32, u32> = kept.iter().map(|t| t.id).zip(0..).collect();
         Session {
+            tiles: self.save_tiles(&places),
             window: (w > 200 && h > 150).then_some(([0, 0, w, h], self.window.is_maximized())),
             folded: self.folded,
-            tabs: self.tabs.iter().map(|t| SavedTab { url: t.going().into(), title: if t.going() == t.url { t.title.clone() } else { String::new() }, pinned: t.pinned, active: t.id == self.active, seen: if t.id == self.active { store::now() } else { t.seen }, space: 1 }).collect(),
-            tiles: vec![],
+            tabs: kept.into_iter().map(|t| SavedTab { url: t.going().into(), title: if t.going() == t.url { t.title.clone() } else { String::new() }, pinned: t.pinned, active: t.id == front, seen: if visible.contains(&t.id) { store::now() } else { t.seen }, space: t.space }).collect(),
         }
     }
 
@@ -2320,21 +2691,23 @@ impl App {
         self.app.quit();
     }
 
-    fn watch_downloads(&self) {
-        self.network.connect_download_started(|_, file| {
-            let file = file.clone();
-            if now(|a| a.download(&file)).is_none() {
-                later(move |a| a.download(&file));
-            }
-        });
-    }
-
     #[cfg(feature = "test-door")]
     pub fn asked_by_test(&mut self, ask: &Value, done: impl FnOnce(String) + 'static) {
         let js = ask["js"].as_str().unwrap_or("").to_string();
-        let view: Option<webkit::WebView> = match ask["in"].as_str() {
-            Some("ui") => Some(self.ui.clone().upcast()),
-            Some("page") => self.page().cloned(),
+        let view = match ask["in"].as_str() {
+            Some("page") => match ask["of"].as_str() {
+                Some(end) => self.tabs.iter().find(|t| t.url.ends_with(end)).and_then(|t| t.view.clone()),
+                None => self.page().cloned(),
+            },
+            Some("ui") => return done(self.ui.told().to_string()),
+            Some("find") => return done(self.ui.find(&js).to_string()),
+            Some("tell") => {
+                match serde_json::from_value(ask["say"].clone()) {
+                    Ok(cmd) => self.command(cmd),
+                    Err(e) => return done(json!({"error": e.to_string()}).to_string()),
+                }
+                return done("true".into());
+            }
             _ => return done(self.state().to_string()),
         };
         let Some(view) = view else { return done("null".into()) };
@@ -2346,6 +2719,15 @@ impl App {
             })
         });
     }
+}
+
+fn hear_downloads(network: &webkit::NetworkSession) {
+    network.connect_download_started(|_, file| {
+        let file = file.clone();
+        if now(|a| a.download(&file)).is_none() {
+            later(move |a| a.download(&file));
+        }
+    });
 }
 
 /// The page shown in place of one that didn't come.
@@ -2388,6 +2770,20 @@ fn free_path(folder: &Path, name: &str) -> PathBuf {
     std::iter::once(folder.join(name)).chain((1..).map(|n| folder.join(format!("{stem} ({n}){end}")))).find(|p| p.symlink_metadata().is_err()).unwrap_or_else(|| folder.join(name))
 }
 
+/// What all pages share. A page that has grown past 120 MB gives back what it can do without, and past 200 MB more of it.
+fn context() -> webkit::WebContext {
+    thread_local!(static CONTEXT: webkit::WebContext = {
+        let mut limits = webkit::MemoryPressureSettings::new();
+        limits.set_memory_limit(400);
+        // Strict first: each has to stay above the one before it.
+        limits.set_strict_threshold(0.5);
+        limits.set_conservative_threshold(0.3);
+        limits.set_poll_interval(10.0);
+        webkit::WebContext::builder().memory_pressure_settings(&limits).build()
+    });
+    CONTEXT.with(Clone::clone)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2424,11 +2820,5 @@ mod tests {
     #[test]
     fn an_excuse_can_not_be_written_by_the_site() {
         assert!(!excuse("http://a.com/<script>x</script>", "<b>").contains("<script") && !excuse("", "<b>").contains("<b>"));
-    }
-
-    #[test]
-    fn the_page_is_whole() {
-        let page = page();
-        assert!(page.contains("font-src data:") && page.contains("Drift Icons") && !page.contains("/*UI_JS*/"));
     }
 }

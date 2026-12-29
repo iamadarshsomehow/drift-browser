@@ -23,6 +23,13 @@ const fn c(id: &'static str, title: &'static str, group: &'static str, keys: &'s
     Command { id, title, group, keys }
 }
 
+/// Many Linux desktops keep Ctrl+Alt and an arrow for themselves, so there is a second way there.
+macro_rules! go {
+    ($all:literal, $linux:literal) => {
+        if cfg!(target_os = "linux") { &[$all, $linux] } else { &[$all] }
+    };
+}
+
 pub const COMMANDS: &[Command] = &[
     c("app.settings", "Settings", "Drift", &["Ctrl+,"]),
     c("app.quit", "Quit", "Drift", &["Ctrl+Q"]),
@@ -73,10 +80,10 @@ pub const COMMANDS: &[Command] = &[
     c("tiles.turn", "Turn this split the other way", "Tiles", &["Alt+J"]),
     c("tiles.even", "Make the tiles even", "Tiles", &["Alt+E"]),
     c("tiles.style", "Next layout", "Tiles", &["Alt+Y"]),
-    c("tiles.left", "Go to the tile on the left", "Tiles", &["Ctrl+Alt+Left"]),
-    c("tiles.right", "Go to the tile on the right", "Tiles", &["Ctrl+Alt+Right"]),
-    c("tiles.up", "Go to the tile above", "Tiles", &["Ctrl+Alt+Up"]),
-    c("tiles.down", "Go to the tile below", "Tiles", &["Ctrl+Alt+Down"]),
+    c("tiles.left", "Go to the tile on the left", "Tiles", go!("Ctrl+Alt+Left", "Alt+Shift+H")),
+    c("tiles.right", "Go to the tile on the right", "Tiles", go!("Ctrl+Alt+Right", "Alt+Shift+L")),
+    c("tiles.up", "Go to the tile above", "Tiles", go!("Ctrl+Alt+Up", "Alt+Shift+K")),
+    c("tiles.down", "Go to the tile below", "Tiles", go!("Ctrl+Alt+Down", "Alt+Shift+J")),
     c("tiles.swapLeft", "Swap with the tile on the left", "Tiles", &["Ctrl+Alt+Shift+Left"]),
     c("tiles.swapRight", "Swap with the tile on the right", "Tiles", &["Ctrl+Alt+Shift+Right"]),
     c("tiles.swapUp", "Swap with the tile above", "Tiles", &["Ctrl+Alt+Shift+Up"]),
@@ -90,12 +97,11 @@ pub const COMMANDS: &[Command] = &[
     c("space.new", "New workspace", "Workspaces", &["Alt+N"]),
 ];
 
-/// Commands this system doesn't have: WebKitGTK has no floating video, and what came with version 2 is only on Windows so far.
-/// An ending dot stands for every command that begins so.
-const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["view.float", "app.commands", "file.newPrivate", "page.picture", "tabs.mute", "bookmarks.", "tiles.", "space."] } else { &[] };
+/// Commands this system doesn't have: WebKitGTK has no floating video.
+const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["view.float"] } else { &[] };
 
 fn commands() -> impl Iterator<Item = &'static Command> {
-    COMMANDS.iter().filter(|c| !ABSENT.iter().any(|a| c.id == *a || a.ends_with('.') && c.id.starts_with(a)))
+    COMMANDS.iter().filter(|c| !ABSENT.contains(&c.id))
 }
 
 impl Combo {
@@ -134,7 +140,7 @@ impl Combo {
         let plain_ctrl = self.ctrl && !self.alt && !self.shift;
         matches!(self.key.as_str(), "Escape" | "Enter")
             || plain_ctrl && (["A", "C", "V", "X", "Z", "Y"].contains(&self.key.as_str()) || self.tab_number().is_some())
-            || cfg!(windows) && self.space_number().is_some()
+            || self.space_number().is_some()
             || self.alt && ["F4", "Tab", "Space"].contains(&self.key.as_str())
             // Ctrl+Alt is AltGr, which types characters on many keyboards.
             || self.ctrl && self.alt && self.key.chars().count() == 1

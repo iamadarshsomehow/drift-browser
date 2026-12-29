@@ -51,7 +51,6 @@ const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};const end=v=>{fo
 const on=[['mousemove',find],['mousedown',stop],['mouseup',stop],['pointerdown',stop],['pointerup',stop],['click',e=>{stop(e);find(e);end(el?path(el):'')}],['keydown',e=>{if(e.key==='Escape'){stop(e);end('')}}]];for(const [n,f] of on)addEventListener(n,f,true);window.driftPick=()=>end('')})";
 
 /// Runs before each page draws, so hidden things are never seen.
-#[cfg(windows)]
 pub fn hide(map: &str) -> String {
     format!("(()=>{{const l=({map})[location.hostname];if(!l)return;const s=new CSSStyleSheet();for(const q of l)try{{s.insertRule(q+'{{display:none!important}}')}}catch(e){{}}document.adoptedStyleSheets=[...document.adoptedStyleSheets,s]}})()")
 }

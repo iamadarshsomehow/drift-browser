@@ -4,8 +4,9 @@ mod blocker;
 mod browser;
 #[cfg(feature = "test-door")]
 mod door;
+mod keynames;
 mod suggest;
-mod view;
+mod ui;
 
 use browser::App;
 use gtk::{gio, glib, prelude::*};
@@ -138,6 +139,16 @@ pub fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
+    // Without a graphics card GTK would have a stand-in for one worked out by the processor, which takes 50 to 150 MB and is slower
+    // than plain drawing. Nothing else runs yet that could be reading the environment.
+    if !has_graphics_card() {
+        let no_card = if gtk::minor_version() < 16 { ("GDK_DEBUG", "gl-disable") } else { ("GDK_DISABLE", "gl") };
+        for (name, value) in [("GSK_RENDERER", "cairo"), no_card] {
+            if std::env::var_os(name).is_none() {
+                std::env::set_var(name, value);
+            }
+        }
+    }
     glib::set_prgname(Some(NAME));
     glib::set_application_name("Drift");
     let app = gtk::Application::new(Some(&id), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
@@ -165,6 +176,11 @@ pub fn main() -> ExitCode {
         app.shut_down();
     }
     ExitCode::from(code.get())
+}
+
+fn has_graphics_card() -> bool {
+    let drawn_by_software = std::env::var_os("LIBGL_ALWAYS_SOFTWARE").is_some_and(|v| v != "0" && v != "false");
+    !drawn_by_software && std::fs::read_dir("/dev/dri").is_ok_and(|all| all.flatten().any(|f| f.file_name().to_string_lossy().starts_with("renderD")))
 }
 
 fn downloads() -> PathBuf {

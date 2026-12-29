@@ -59,7 +59,7 @@ Private working set, the number Task Manager shows, added up for Drift and every
 </tr>
 </table>
 
-<sub>On Windows. Android has its own list below, and Linux is still at version 1.</sub>
+<sub>On Windows. Linux has most of it, without floating video. Android has its own list below.</sub>
 
 | A new tab | Settings |
 |---|---|
@@ -93,7 +93,7 @@ Two pages at once, bookmarks that move between phone and PC as a file, ad blocki
 
 - **Windows 11:** [download the zip](../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
 - **Android 10 or newer:** [download the APK](../../releases/download/v3.0.0/Drift-3.0.0-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
-- **Linux (64-bit Intel or AMD):** still [version 1.0.0](../../releases/tag/v1.0.0), without tiles, workspaces, private tabs and bookmarks. On Ubuntu 24.04 or Debian 13, get the `.deb` and run `sudo apt install ./Drift-1.0.0-linux-amd64.deb`. Elsewhere, unpack the `.tar.gz` and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
+- **Linux (64-bit Intel or AMD):** the download is still [version 1.0.0](../../releases/tag/v1.0.0), without tiles, workspaces, private tabs and bookmarks. For version 3, [build it yourself](#build-it-yourself); it goes over version 1 and keeps your tabs. On Ubuntu 24.04 or Debian 13, install the `.deb` with `sudo apt install`. Elsewhere, unpack the `.tar.gz` and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
 
 ## Good to know
 
@@ -101,7 +101,7 @@ Two pages at once, bookmarks that move between phone and PC as a file, ad blocki
 - Video ads, such as YouTube's, may still show, and some sites leave an empty box where an ad was.
 - Some sites, Google among them, may refuse sign-in inside smaller browsers.
 - There are no saved passwords or sync yet, and no private tabs on Android.
-- Tested on Windows 11 and on Android 14 in an emulator. The Linux version was tested on Ubuntu 24.04 under X11, not yet on Wayland.
+- Tested on Windows 11 and on Android 14 in an emulator. The Linux version was tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop. Many Linux desktops keep `Ctrl+Alt+arrows` and `Alt` with the mouse for themselves; there, use `Alt+Shift+H`, `J`, `K`, `L` and the handles.
 
 ## Build it yourself
 

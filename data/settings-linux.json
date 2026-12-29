@@ -9,6 +9,7 @@
   {"id": "privacy.clickIDs", "detail": "Takes tracking codes (gclid, fbclid) out of links you click, type or open from other apps", "more": "Campaign tags (utm_) stay. Codes a site adds on the way, by sending you on, stay too."},
   {"id": "privacy.gpc", "detail": "Pages can read a signal asking not to sell your data", "more": "Global Privacy Control, as pages read it. The signal also goes with addresses you type, but WebKitGTK doesn't let Drift send it with every link."},
   {"id": "privacy.httpsFirst", "detail": "For http addresses you type or open from another app", "more": "Where HTTPS fails or takes over 5 seconds, the page loads as asked and says Not secure. Local addresses are left as they are."},
-  {"id": "updates.version", "more": "Drift does not update itself. The engine is WebKitGTK, which your system updates."}
+  {"id": "updates.version", "more": "Drift does not update itself. The engine is WebKitGTK, which your system updates."},
+  {"id": "tiles.handles", "more": "Alt and the left button moves a tile from anywhere in it, Alt and the right button changes its size, where the desktop doesn't keep Alt and the mouse for its windows."}
  ]
 }

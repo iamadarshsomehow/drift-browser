@@ -1,5 +1,6 @@
-//! Only in builds for tests: a socket in the data folder that runs scripts in the interface or the page in front.
-//! Each line in is `{"in": "ui"|"page", "js": "..."}`; each line out is the script's answer as JSON, or null.
+//! Only in builds for tests: a socket in the data folder. Each line in is a question, each line out its answer as JSON:
+//! `{"in":"page","js":".."}` runs a script in the page in front, `{"in":"tell","say":{..}}` gives a command as the interface does,
+//! `{"in":"ui"}` is what the interface shows, `{"in":"find","js":"name"}` where a widget is, and anything else the state.
 
 use super::later;
 use std::{

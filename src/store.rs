@@ -1,7 +1,5 @@
 //! What Drift remembers: open tabs, history, site icons, hidden elements and zoom.
 //! The files keep the first version's formats, so its tabs and history carry over.
-// Linux has no bookmarks yet.
-#![cfg_attr(target_os = "linux", allow(dead_code))]
 
 use crate::address;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
