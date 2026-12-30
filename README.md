@@ -24,17 +24,17 @@
 
 Most browsers keep a whole web engine running even when you aren't looking at anything. Drift lets it go. Click or type, and it is back in well under a second, with every key you pressed.
 
-<div align="center"><img src="docs/images/memory.svg" width="820" alt="Memory on Windows. Nothing open: 113 MB before, 2 to 3 MB in Drift 3. Five sites after a minute and a half: 494 before, 231 now. The same five, minimized: 480 before, 170 now."></div>
+<div align="center"><img src="docs/images/memory.svg" width="820" alt="Memory on Windows. Just opened, no page open: Chrome 200 MB, Drift 2 to 3 MB. Five sites after a minute and a half: Chrome 669, Drift 250. The same five, minimized: Chrome 662, Drift 205."></div>
 
 <details>
 <summary><b>How this was measured</b></summary>
 
-Private working set, the number Task Manager shows, added up for Drift and every process of the web engine. One Windows 11 PC, December 2026.
+Private working set, the number Task Manager shows, added up for every process of each browser. Drift 3.0.0 and Chrome 159.0.8154.113, both with a new profile and the same window size, on one Windows 11 PC, December 2026.
 
-- **Nothing open:** 2.2 MB when Drift starts that way, 3.1 MB after the engine was let go, which happens 12 seconds after you last did something. The first start ever still needs the engine. Drift keeps it on while a screen reader is in use.
-- **Before:** Drift 2.0.2 for the five sites. For nothing open, a Drift with today's lighter ad blocker and the engine still running; 2.0.2 took 137 MB.
-- **Five sites:** Wikipedia, GitHub, BBC News, MDN and The Guardian. Part of this saving is Windows moving memory of pages you aren't looking at out of RAM.
-- **One site in front** takes about 190 to 270 MB, and more with video. That is the page and Microsoft's WebView2, which Drift uses to show it.
+- **No page open:** Drift just opened, which needs no web engine, takes 2.2 MB. After you close your last page it lets the engine go within about 12 seconds, and then takes about 4 MB. The first start ever still needs the engine, and Drift keeps it on while a screen reader is in use. Chrome was showing its new tab page, 45 seconds after it opened: 193 and 206 MB.
+- **Five sites:** Wikipedia, GitHub, BBC News, MDN and The Guardian. These are averages, and they vary because pages do: Drift took 223 to 292 MB in four runs, Chrome 549 and 789 MB in two. Right after opening, before Drift asks unseen pages to give memory back, it was 538 against 720 MB.
+- **Why:** Drift blocks ads from the start and Chrome doesn't, so pages load less. Part of the rest is Windows moving memory of pages you aren't looking at out of RAM.
+- **One site in front** takes Drift about 190 to 270 MB, and more with video. That is the page and Microsoft's WebView2, which Drift uses to show it.
 
 </details>
 
