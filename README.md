@@ -8,82 +8,74 @@
 <a href="../../releases/download/v3.0.1/Drift-3.0.1-android.apk"><img src="docs/images/get-android.svg" height="60" alt="Get Drift 3.0.1 for Android"></a>
 <a href="../../releases/download/v3.0.0/Drift-3.0.0-linux-amd64.deb"><img src="docs/images/get-linux.svg" height="60" alt="Get Drift 3.0.0 for Linux, as a .deb"></a>
 
-![1.3 MB program](https://img.shields.io/badge/program-1.3%20MB-2379F4?style=flat-square)
-![2 to 3 MB of memory with nothing open](https://img.shields.io/badge/idle%20memory-2%20to%203%20MB-2379F4?style=flat-square)
+![Windows, Android and Linux](https://img.shields.io/badge/runs%20on-Windows%20%C2%B7%20Android%20%C2%B7%20Linux-2379F4?style=flat-square)
+![Downloads under 4 MB](https://img.shields.io/badge/download-under%204%20MB-2379F4?style=flat-square)
 ![Made with Rust and Kotlin](https://img.shields.io/badge/made%20with-Rust%20%2B%20Kotlin-2379F4?style=flat-square)
 [![Licence: GPL 3.0 or later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2379F4?style=flat-square)](LICENSE)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tiles-dark.png">
-  <img src="docs/images/tiles-light.png" width="900" alt="Pages tiled side by side in Drift, with a neon blue border round the one in use">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.webp">
+  <img src="docs/images/hero-light.webp" width="100%" alt="Drift on Windows, Linux and Android, with pages side by side in each">
 </picture>
 
 </div>
 
 ## Light as air
 
-Most browsers keep a whole web engine running even when you aren't looking at anything. Drift lets it go. Click or type, and it is back in well under a second, with every key you pressed.
+Most browsers keep a whole web engine running even when no page is open. Drift doesn't, on any system: the engine starts when a page needs it. That makes it **about 10 to 90 times lighter than Chrome** with no page open, and lighter with websites too.
 
-<div align="center"><img src="docs/images/memory.svg" width="820" alt="Memory on Windows. Just opened, no page open: Chrome 200 MB, Drift 2 to 3 MB. Five sites after a minute and a half: Chrome 669, Drift 250. The same five, minimized: Chrome 662, Drift 205."></div>
+<div align="center"><img src="docs/images/memory.svg" width="820" alt="Memory, Chrome against Drift. No page open: Windows 200 against 2 to 3 MB, Android 265 against 27 MB, Linux 540 against 47 MB. With websites open: Windows 669 against 250 MB, Android 562 against 291 MB, Linux 1113 against 808 MB."></div>
 
 <details>
 <summary><b>How this was measured</b></summary>
 
-Private working set, the number Task Manager shows, added up for every process of each browser. Drift 3.0.0 and Chrome 159.0.8154.113, both with a new profile and the same window size, on one Windows 11 PC, December 2026.
+Chrome 159 and the newest Drift for each system, both starting fresh, in December 2026. Memory of all their processes is added up. The systems count memory differently, so compare Drift with Chrome on the same system, not one system with another. Pages change from minute to minute, and so do these numbers.
 
-- **No page open:** Drift just opened, which needs no web engine, takes 2.2 MB. After you close your last page it lets the engine go within about 12 seconds, and then takes about 4 MB. The first start ever still needs the engine, and Drift keeps it on while a screen reader is in use. Chrome was showing its new tab page, 45 seconds after it opened: 193 and 206 MB.
-- **Five sites:** Wikipedia, GitHub, BBC News, MDN and The Guardian. These are averages, and they vary because pages do: Drift took 223 to 292 MB in four runs, Chrome 549 and 789 MB in two. Right after opening, before Drift asks unseen pages to give memory back, it was 538 against 720 MB.
-- **Why:** Drift blocks ads from the start and Chrome doesn't, so pages load less. Part of the rest is Windows moving memory of pages you aren't looking at out of RAM.
-- **One site in front** takes Drift about 190 to 270 MB, and more with video. That is the page and Microsoft's WebView2, which Drift uses to show it.
+| | Chrome | Drift |
+|---|---|---|
+| **Windows**, no page open | 193 and 206 MB | 2.2 MB |
+| **Windows**, five sites, after a minute and a half | 549 and 789 MB | 223 to 292 MB |
+| **Android**, no page open | 256 to 283 MB | 25 to 29 MB |
+| **Android**, Wikipedia alone | 292 and 375 MB | 148 to 162 MB |
+| **Android**, three sites | 443 and 681 MB | 255 to 316 MB |
+| **Linux**, no page open | 539 and 540 MB | 46 and 47 MB |
+| **Linux**, Wikipedia alone | 560 and 561 MB | 314 to 318 MB |
+| **Linux**, five sites, after a minute and a half | 1,097 and 1,129 MB | 782 to 831 MB |
+
+- **The sites:** Wikipedia, GitHub, BBC News, MDN and The Guardian; on Android Wikipedia, The Guardian and BBC News. The chart shows averages.
+- **Where:** a Windows 11 PC (private working set, as in Task Manager), Android 14 in an emulator, and Ubuntu 24.04 on a virtual screen without a graphics card (both proportional set size).
+- **No page open** is Drift just opened; Chrome shows its new tab page. After you close your last page, Drift lets the engine go within about 12 seconds on Windows, where it then takes about 4 MB, and on Linux. On Android it stays loaded until the app is closed. The first start ever on Windows still needs the engine.
+- **Why the difference with websites:** Drift blocks ads from the start and Chrome doesn't, and on Windows pages you aren't looking at are asked to give memory back. The rest is the pages themselves, and the system's own web engine.
 
 </details>
 
 ## What you get
 
-<table>
-<tr>
-<td width="50%" valign="top"><h3>Tiles, like Hyprland</h3>Pages share the window by themselves. Four layouts, borders you can drag, floating pages, and a neon ring round the one you're on.</td>
-<td width="50%" valign="top"><h3>Nine workspaces</h3>Each with its own tabs, pins and tiles, one key away.</td>
-</tr>
-<tr>
-<td valign="top"><h3>Fewer ads and trackers</h3>The block lists of <a href="https://github.com/uBlockOrigin/uBOL-home">uBlock Origin Lite</a>, applied by the engine itself, with nothing running in your pages.</td>
-<td valign="top"><h3>Private tabs</h3>Cookies of their own, kept out of history, gone when closed.</td>
-</tr>
-<tr>
-<td valign="top"><h3>Everything by keyboard</h3><kbd>F1</kbd> lists every command. Every shortcut can be changed.</td>
-<td valign="top"><h3>Out of the way</h3>Tabs sit at the side. Fold them to icons, or hide them.</td>
-</tr>
-<tr>
-<td valign="top"><h3>Better reading and watching</h3>Reading mode, floating video, and a tool that hides anything on a page for good.</td>
-<td valign="top"><h3>Honest addresses</h3>The address always belongs to the page on screen, and plain http says "Not secure".</td>
-</tr>
-</table>
+| | Windows | Linux | Android |
+|---|:---:|:---:|:---:|
+| **Pages side by side** | Tiles, like Hyprland | Tiles, like Hyprland | Two at once |
+| **Nine workspaces**, each with its own tabs and tiles | ✓ | ✓ | |
+| **Fewer ads and trackers**, with no extension to install | ✓ | ✓ | ✓ |
+| **Private tabs**, gone when closed | ✓ | ✓ | |
+| **Bookmarks** that move between your devices as a file | ✓ | ✓ | ✓ |
+| **Reading mode**, just the words | ✓ | ✓ | ✓ |
+| **Hide anything** on a page, for good | ✓ | ✓ | ✓ |
+| **Floating video** over other apps | ✓ | | ✓ |
+| **Every command by keyboard**, and shortcuts you can change | ✓ | ✓ | |
+| **Tabs that sleep** when you leave them | ✓ | ✓ | ✓ |
+| **Light and dark**, and an honest "Not secure" on plain http | ✓ | ✓ | ✓ |
 
-<sub>On Windows. Linux has most of it, without floating video. Android has its own list below.</sub>
+### On your computer
+
+Tiles share the window by themselves, in four layouts, with borders you can drag and a neon ring round the page you're on. Tabs sit at the side: fold them to icons, or hide them.
 
 | A new tab | Settings |
 |---|---|
 | ![A new tab with the address field](docs/images/home-dark.png) | ![The Settings page](docs/images/settings-dark.png) |
 
-## Keys worth knowing
+### On your phone
 
-| On Windows | Keys |
-|---|---|
-| Open a page beside this one | <kbd>Alt</kbd> <kbd>T</kbd> |
-| Tile every tab | <kbd>Alt</kbd> <kbd>A</kbd> |
-| Go to the page beside | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd> |
-| Change places with it | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>arrows</kbd> |
-| Move the border | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>arrows</kbd>, or drag it |
-| Large, floating, next layout | <kbd>Alt</kbd> <kbd>F</kbd>, <kbd>Alt</kbd> <kbd>V</kbd>, <kbd>Alt</kbd> <kbd>Y</kbd> |
-| Take a page out of the tiles | <kbd>Alt</kbd> <kbd>O</kbd> |
-| Go to a workspace | <kbd>Alt</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
-| Send the tab there | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>1</kbd> to <kbd>9</kbd> |
-| Private tab | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> |
-| Bookmark this page | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> |
-
-## On your phone
-
-Two pages at once, bookmarks that move between phone and PC as a file, ad blocking, and an address you can swipe to change tabs.
+The address sits at the bottom, by your thumb. Swipe it to change tabs, or pull it up for all of them.
 
 | Split view | Tabs | Settings | New tab |
 |---|---|---|---|
@@ -91,9 +83,37 @@ Two pages at once, bookmarks that move between phone and PC as a file, ad blocki
 
 ## Install
 
-- **Windows 11:** [download the zip](../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
-- **Android 10 or newer:** [download the APK](../../releases/download/v3.0.1/Drift-3.0.1-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
-- **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, [download the .deb](../../releases/download/v3.0.0/Drift-3.0.0-linux-amd64.deb) and run `sudo apt install ./Drift-3.0.0-linux-amd64.deb`. It goes over version 1 and keeps your tabs. Elsewhere, [download the .tar.gz](../../releases/download/v3.0.0/Drift-3.0.0-linux-x86_64.tar.gz), unpack it and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
+### Windows 11
+[Download the zip](../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+
+### Android 10 or newer
+[Download the APK](../../releases/download/v3.0.1/Drift-3.0.1-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
+
+### Linux, 64-bit Intel or AMD
+On Ubuntu 24.04 or Debian 13, [download the .deb](../../releases/download/v3.0.0/Drift-3.0.0-linux-amd64.deb) and run:
+
+```sh
+sudo apt install ./Drift-3.0.0-linux-amd64.deb
+```
+
+Elsewhere, [download the .tar.gz](../../releases/download/v3.0.0/Drift-3.0.0-linux-x86_64.tar.gz), unpack it and run `bin/drift`. It needs GTK 4.14 and WebKitGTK 6.0.
+
+## Keys worth knowing
+
+The same on Windows and Linux. <kbd>F1</kbd> lists every command.
+
+| | Keys |
+|---|---|
+| Open a page beside this one | <kbd>Alt</kbd> <kbd>T</kbd> |
+| Tile every tab | <kbd>Alt</kbd> <kbd>A</kbd> |
+| Go to the page beside | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>arrows</kbd>, and on Linux also <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>H</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
+| Change places with it | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>arrows</kbd> |
+| Move the border | <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>arrows</kbd>, or drag it |
+| Large, floating, next layout | <kbd>Alt</kbd> <kbd>F</kbd>, <kbd>Alt</kbd> <kbd>V</kbd>, <kbd>Alt</kbd> <kbd>Y</kbd> |
+| Take a page out of the tiles | <kbd>Alt</kbd> <kbd>O</kbd> |
+| Go to a workspace, or send the tab there | <kbd>Alt</kbd> <kbd>1</kbd> to <kbd>9</kbd>, with <kbd>Shift</kbd> to send |
+| Private tab | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>N</kbd> |
+| Bookmark this page | <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>D</kbd> |
 
 ## Good to know
 
@@ -101,7 +121,9 @@ Two pages at once, bookmarks that move between phone and PC as a file, ad blocki
 - Video ads, such as YouTube's, may still show, and some sites leave an empty box where an ad was.
 - Some sites, Google among them, may refuse sign-in inside smaller browsers.
 - There are no saved passwords or sync yet, and no private tabs on Android.
-- Tested on Windows 11 and on Android 14 in an emulator. The Linux version was tested on Ubuntu 24.04 under X11, on a virtual screen, and not yet on Wayland or a real desktop. Many Linux desktops keep `Ctrl+Alt+arrows` and `Alt` with the mouse for themselves; there, use `Alt+Shift+H`, `J`, `K`, `L` and the handles.
+- Tested on a Windows 11 PC, on Android 14 in an emulator, and on Ubuntu 24.04 on a virtual screen. Not yet tested on a real phone, a real Linux desktop or Wayland.
+- On Windows the block lists are those of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home). Android and Linux use a shorter list of our own.
+- Many Linux desktops keep `Ctrl+Alt+arrows` and `Alt` with the mouse for themselves. Use the other keys above, and the handles on the tiles.
 
 ## Build it yourself
 
