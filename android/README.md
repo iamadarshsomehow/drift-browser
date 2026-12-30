@@ -1,6 +1,6 @@
 # Drift for Android
 
-Version 3.0.0, package `app.drift.browser`, Android 10 and later. Kotlin and platform views over Android System WebView; the only library is `androidx.webkit`.
+Version 3.0.1, package `app.drift.browser`, Android 10 and later. Kotlin and platform views over Android System WebView; the only library is `androidx.webkit`.
 
 ## Build
 Needs JDK 21 and an Android SDK with platform 36.1 and build tools 36.0.0.
@@ -28,6 +28,7 @@ The results are `app/build/outputs/apk/debug/app-debug.apk` and `app/build/outpu
 `app/settings-android.json` lists the settings that work here, with the phone's words laid over those of `data/settings.json`. The build fails when an id isn't in the shared file; a test fails when one has no control. `app/src/main/assets/blocked.txt` is the ad list: one domain a line, written by hand, not taken from a filter list.
 
 ## Rules
+- The web engine loads with the first page (`MainActivity.start`). Until then nothing may touch `android.webkit` beyond asking which engine there is: loading it took an empty Drift from 24 to 75 MB.
 - `tab.url` is written only in `Page.arrived`, when the engine says a document took the last one's place. `WebView.getUrl()` can name a page that hasn't arrived, so it is never shown.
 - Pages get no JavaScript interface. Scripts run in the page's own world, so their answers are untrusted, and a page is only given its own site's hidden things.
 - Drift never repeats a page's own request itself: the site would see it as typed by the user. Click ids are therefore taken out inside the page, and HTTPS first applies only to addresses the user typed or another app sent.

@@ -109,6 +109,8 @@ class MainActivity : Activity() {
     private var isStopped = true
     /** The phone has no web engine; only a message is on screen. */
     private var dead = false
+    /** The web engine is loaded. It takes most of Drift's memory, so nothing may touch it before a page needs it. */
+    private var running = false
 
     // ---------- Starting and stopping ----------
 
@@ -134,7 +136,8 @@ class MainActivity : Activity() {
         if (SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         if (SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { back() }
         build()
-        try { Drift.watchWorkers(); Drift.tidy(); android.webkit.WebView(this).destroy() } catch (e: Exception) { return noEngine() }
+        // Only asks which engine the phone has. Loading it waits for the first page.
+        if (android.webkit.WebView.getCurrentWebViewPackage() == null) return noEngine()
         val asked = if (state == null) visitor(intent) else null
         if (asked != null) openVisitor(asked) else activate(front?.id ?: tabs.all.firstOrNull { !it.pinned }?.id ?: blank().id)
     }
@@ -179,7 +182,7 @@ class MainActivity : Activity() {
         shown().forEach { it.view.onPause() }
         front?.used = now()
         tabs.mate?.used = now()
-        CookieManager.getInstance().flush()
+        if (running) CookieManager.getInstance().flush()
         saveTabs()
         disk.flush()
     }
@@ -564,10 +567,20 @@ class MainActivity : Activity() {
         changed()
     }
 
+    /** Loads the engine for the first page. False when the phone's engine won't start. */
+    private fun start(): Boolean {
+        if (running) return true
+        if (dead) return false
+        try { Drift.watchWorkers(); Drift.tidy(); android.webkit.WebView(this).destroy() } catch (e: Exception) { noEngine(); return false }
+        running = true
+        return true
+    }
+
     private fun make(tab: Tab) = Page(this, tab).also { pages[tab.id] = it; place(it) }
     private fun place(p: Page) { p.view.visibility = View.INVISIBLE; p.view.card(); deck.addView(p.view, 0, Deck.Slot(0)) }
 
     private fun wake(tab: Tab) {
+        if (!start()) return
         val p = make(tab)
         val past = resting.remove(tab.id)
         if (tab.wanted.isNotEmpty()) return p.open(tab.wanted)
@@ -579,7 +592,7 @@ class MainActivity : Activity() {
         val tab = front ?: return
         closePanel()
         stuck -= tab.id
-        (pages[tab.id] ?: make(tab)).open(url)
+        (pages[tab.id] ?: if (start()) make(tab) else return).open(url)
         saveTabs()
     }
 
