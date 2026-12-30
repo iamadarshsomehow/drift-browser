@@ -5,7 +5,7 @@
 **A small, quiet browser for Windows, Android and Linux, with tiles like Hyprland and almost no weight when idle.**
 
 <a href="../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip"><img src="docs/images/get-windows.svg" height="60" alt="Get Drift 3.0.0 for Windows"></a>
-<a href="../../releases/download/v3.0.0/Drift-3.0.0-android.apk"><img src="docs/images/get-android.svg" height="60" alt="Get Drift 3.0.0 for Android"></a>
+<a href="../../releases/download/v3.0.1/Drift-3.0.1-android.apk"><img src="docs/images/get-android.svg" height="60" alt="Get Drift 3.0.1 for Android"></a>
 <a href="../../releases/download/v3.0.0/Drift-3.0.0-linux-amd64.deb"><img src="docs/images/get-linux.svg" height="60" alt="Get Drift 3.0.0 for Linux, as a .deb"></a>
 
 ![1.3 MB program](https://img.shields.io/badge/program-1.3%20MB-2379F4?style=flat-square)
@@ -92,7 +92,7 @@ Two pages at once, bookmarks that move between phone and PC as a file, ad blocki
 ## Install
 
 - **Windows 11:** [download the zip](../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate.
-- **Android 10 or newer:** [download the APK](../../releases/download/v3.0.0/Drift-3.0.0-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
+- **Android 10 or newer:** [download the APK](../../releases/download/v3.0.1/Drift-3.0.1-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
 - **Linux (64-bit Intel or AMD):** on Ubuntu 24.04 or Debian 13, [download the .deb](../../releases/download/v3.0.0/Drift-3.0.0-linux-amd64.deb) and run `sudo apt install ./Drift-3.0.0-linux-amd64.deb`. It goes over version 1 and keeps your tabs. Elsewhere, [download the .tar.gz](../../releases/download/v3.0.0/Drift-3.0.0-linux-x86_64.tar.gz), unpack it and run `bin/drift`; it needs GTK 4.14 and WebKitGTK 6.0.
 
 ## Good to know
