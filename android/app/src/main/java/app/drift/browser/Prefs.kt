@@ -31,7 +31,7 @@ class Prefs(private val disk: Disk) {
         JSONObject().also { good -> for (key in all.keys()) if (TABLE[key]?.first?.ok?.invoke(all.get(key)) == true) good.put(key, all.get(key)) }
     } ?: JSONObject()
 
-    operator fun get(key: String): Any = changed.opt(key) ?: TABLE.getValue(key).second
+    operator fun get(key: String): Any = Fortress.fixed(key) ?: changed.opt(key) ?: TABLE.getValue(key).second
     fun on(key: String) = get(key) == true
     fun text(key: String) = get(key).toString()
     fun num(key: String) = (get(key) as Number).toDouble()
@@ -40,7 +40,7 @@ class Prefs(private val disk: Disk) {
     /** Whether the value is one this setting can have. */
     fun set(key: String, value: Any): Boolean {
         val (kind, default) = TABLE[key] ?: return false
-        if (!kind.ok(value)) return false
+        if (!kind.ok(value) || Fortress.fixed(key) != null) return false
         if (value.toString() == default.toString()) changed.remove(key) else changed.put(key, value)
         val text = changed.toString(2)
         disk.save(FILE) { text }
@@ -62,7 +62,7 @@ class Prefs(private val disk: Disk) {
             "tabs.newPlace" to (Kind.One(listOf("next", "top", "end")) to "next"),
             "tabs.closeGoesBack" to (Kind.Bool to false),
             "tabs.close.after" to (Kind.Ints(listOf(0, 12, 24, 168, 720)) to 0),
-            "search.engine" to (Kind.One(Address.ENGINES) to "google"),
+            "search.engine" to (Kind.One(Address.ENGINES) to if (Fortress.ON) "duckduckgo" else "google"),
             "search.custom" to (Kind.Text to ""),
             "search.customSuggest" to (Kind.Text to ""),
             "search.suggest" to (Kind.Bool to false),

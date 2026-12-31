@@ -765,7 +765,7 @@ fn refusal(name: &str, combo: &str, ctrl: bool, alt: bool, meta: bool) -> Option
 
 fn about() -> gtk::Widget {
     let all = stack(4, "about");
-    all.append(&label("Drift", "name"));
+    all.append(&label(crate::fortress::NAME, "name"));
     all.append(&label(&format!("version {}", facts(|f| f.state.platform.version.clone())), "detail"));
     for text in [
         "Drift is free software, under the GNU General Public License, version 3 or later. It comes without any warranty. The source is at github.com/iamadarshsomehow/drift-browser.",

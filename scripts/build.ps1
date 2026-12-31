@@ -1,6 +1,7 @@
-# Builds Drift into the dist folder.
+# Builds Drift into the dist folder, or with -Fortress, Drift Fortress into dist-fortress.
 # Needs Rust with the x86_64-pc-windows-gnu toolchain, and w64devkit's bin folder on PATH or in ~\.cargo\w64devkit\bin.
 # To update uBlock Origin Lite, change its version and SHA-256 here, delete the packages folder, and run this again.
+param([switch]$Fortress)
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 $root = Split-Path $PSScriptRoot
@@ -30,7 +31,8 @@ Push-Location $root
 try {
     # Cargo writes progress to stderr, which Windows PowerShell would otherwise treat as a failure.
     $ErrorActionPreference = 'Continue'
-    cargo build --release --locked
+    $edition = if ($Fortress) { '--features', 'fortress' } else { @() }
+    cargo build --release --locked @edition
     if ($LASTEXITCODE -ne 0) { throw 'Compile failed' }
     $meta = cargo metadata --format-version 1 --locked | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed' }
@@ -46,10 +48,12 @@ $loader = Join-Path (Split-Path ($meta.packages | Where-Object name -eq 'webview
 $sig = Get-AuthenticodeSignature $loader
 if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') { throw "$loader is not signed by Microsoft" }
 
-$dist = Join-Path $root 'dist'
+$dist = Join-Path $root $(if ($Fortress) { 'dist-fortress' } else { 'dist' })
+$name = if ($Fortress) { 'drift-fortress.exe' } else { 'drift.exe' }
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory $dist | Out-Null
-Copy-Item $built, $loader $dist
+Copy-Item $built (Join-Path $dist $name)
+Copy-Item $loader $dist
 
 # Of uBlock Origin Lite only the block lists that are on by default are kept, and the empty copies they put in place of some
 # scripts. The engine applies them by itself, so there is no background program and nothing runs inside the pages.
@@ -78,4 +82,4 @@ $manifest = [ordered]@{
 [IO.File]::WriteAllText("$blocker\manifest.json", ($manifest | ConvertTo-Json -Depth 9))
 Copy-Item $notices[0] "$dist\LICENSE.txt"
 Copy-Item $notices[1] $dist
-"Built $dist\drift.exe"
+"Built $dist\$name"

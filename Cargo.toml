@@ -5,7 +5,11 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 description = "A small, quiet web browser for Windows, Linux and Android, adapted in part from Search by Office Commun"
 
+[package.metadata.fortress]
+version = "1.0.0" # Drift Fortress counts for itself
+
 [features]
+fortress = [] # Drift Fortress: see src/fortress.rs
 fast-clock = [] # only for tests/test_settings.py: tabs grow old in seconds
 test-door = [] # Linux, only for tests/test_linux.py: a socket in the data folder that runs scripts in the interface and the page
 

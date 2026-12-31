@@ -19,6 +19,14 @@ Mouse input arrives at the window. If the point is inside the card and not insid
 - `tabs` holds all workspaces in order, pins first in each; `span` says where one lies. An empty workspace goes when you leave it.
 - Private tabs use InPrivate controllers and share one profile until the last is closed. Ad blocking is added to that profile separately. They are left out of the session, history, icons, zoom, the closed list and `places` given to `save_tiles`.
 
+## Drift Fortress
+The same program built with `--features fortress`; `fortress::ON` is where it differs, and `src/fortress.rs` says how. On Android it is a flavour of the app.
+- **Scripts** are a switch of the view, not of the page. So it is only ever turned on after an empty page has taken the place of the one before (`clearing`): otherwise a page that is being left could run its scripts until the next one comes, or for good when none does.
+- **A site is one host**, with or without `www.`. What lies under it may be somebody else's.
+- **`data/fortress.js`** runs before a page's own scripts, in frames and workers, on all three systems. A page can replace any built-in, so whatever the shield needs later is taken at its start, and nothing that runs later uses `.call`, spread lists or `for of`.
+- What the engine can do itself is left to it: `fortress::ENGINE` on Windows, `WITHOUT` and the environment on Linux. Android has no such switches.
+- **`tests/test_fortress.py`** and **`tests/test_fortress_linux.py`** are a website that attacks it. A new lock isn't one until a test there has seen it hold.
+
 ## Files
 | File | Owner | Purpose |
 |---|---|---|
@@ -32,6 +40,7 @@ Mouse input arrives at the window. If the point is inside the card and not insid
 | `src/address.rs` | host | what typed text means; pure and unit tested |
 | `src/keys.rs` | host | shortcuts, rebinding; pure parts unit tested |
 | `src/scripts.rs` | host | small scripts run in pages |
+| `src/fortress.rs`, `data/fortress.js` | shared | what makes Drift Fortress, and what it tells pages |
 | `ui/index.html`, `ui/ui.css`, `ui/ui.js` | interface | column, field, menus, toasts |
 | `ui/settings.css`, `ui/settings.js` | interface | the Settings page |
 | `data/settings.json` | shared | every setting: id, group, title, detail, more, keys, parent, within, adv, find, kind. The words of the settings Drift has say what Drift does; the rest are still Search's |

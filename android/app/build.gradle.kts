@@ -43,9 +43,32 @@ android {
         versionName = "3.0.1"
     }
     buildFeatures { buildConfig = true }
+    flavorDimensions += "kind"
+    productFlavors {
+        create("drift") { buildConfigField("boolean", "FORTRESS", "false") }
+        // Its own app beside Drift: private tabs only, no scripts until allowed, nothing kept.
+        create("fortress") {
+            applicationId = "app.drift.fortress"
+            versionCode = 1
+            versionName = "1.0.0"
+            buildConfigField("boolean", "FORTRESS", "true")
+        }
+    }
+}
+
+/** The script that answers for the phone, shared with the computers' versions. */
+abstract class Shield : DefaultTask() {
+    @get:InputFile abstract val from: RegularFileProperty
+    @get:OutputDirectory abstract val out: DirectoryProperty
+    @TaskAction fun run() { from.get().asFile.copyTo(out.get().file("fortress.js").asFile, true) }
+}
+val shield = tasks.register<Shield>("shield") {
+    from = rootProject.file("../data/fortress.js")
+    out = layout.buildDirectory.dir("generated/shield")
 }
 
 androidComponents {
+    onVariants(selector().withFlavor("kind" to "fortress")) { it.sources.assets?.addGeneratedSourceDirectory(shield, Shield::out) }
     onVariants { it.sources.assets?.addGeneratedSourceDirectory(phoneSettings, PhoneSettings::out) }
 }
 

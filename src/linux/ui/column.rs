@@ -15,6 +15,7 @@ const HELM: &[DoorKind] = &[
 ];
 const FOOT: &[DoorKind] = &[
     ("blocking", 0xEA18, "Block ads and trackers", || post(Cmd::ToggleBlocking), "view.blocking"),
+    ("scripts", 0xE943, "Scripts on this site", || run("view.scripts"), "view.scripts"),
     ("read", 0xE736, "Reading mode", || post(Cmd::Read), "view.reader"),
     ("hide", 0xED1A, "Hide something on this site", || post(Cmd::Hide), "view.hide"),
     ("beside", 0xE8A9, "Open a page beside this one", || run("tiles.open"), "tiles.open"),
@@ -269,7 +270,7 @@ impl Column {
         door("back").set_sensitive(state.can_back);
         door("forward").set_sensitive(state.can_forward);
         door("reload").set_sensitive(!state.blank);
-        for name in ["read", "hide", "beside"] {
+        for name in ["read", "hide", "beside", "scripts"] {
             door(name).set_sensitive(!state.blank && !state.settings);
         }
         self.doors["reload"].icon.set(if loading { 0xE711 } else { 0xE72C });
@@ -277,6 +278,11 @@ impl Column {
         self.relabel("fold", if state.fold == "open" { "Hide sidebar" } else { "Show sidebar" });
         self.relabel("blocking", if state.blocking { "Block ads and trackers: on" } else { "Block ads and trackers: off" });
         class(door("blocking"), "on", state.blocking);
+        // Fortress always blocks ads, and has something of its own to turn on and off.
+        door("blocking").set_visible(!crate::fortress::ON);
+        door("scripts").set_visible(crate::fortress::ON);
+        self.relabel("scripts", if state.scripts { "Scripts on this site: allowed" } else { "Scripts on this site: blocked" });
+        class(door("scripts"), "on", state.scripts);
         class(door("settings"), "on", state.settings);
 
         self.draw_tabs(state, icons);

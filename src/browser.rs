@@ -4,7 +4,7 @@ mod rest;
 mod tiling;
 
 use crate::{
-    address,
+    address, fortress,
     keys::{key_name, Combo, Shortcuts},
     later, later_free,
     layers::{self, flag, text, Drag, Input, Layer, Look, Scene, Stage, Which},
@@ -176,6 +176,10 @@ struct Tab {
     ours: bool,
     /// What Drift last asked the engine for, until its navigation starts.
     sent: Option<String>,
+    /// The address an empty page takes first, before the site there may run scripts: see `starting`.
+    clearing: Option<String>,
+    /// What it shows is that empty page.
+    hollow: bool,
     /// Between a page's start and its first content, when the engine's zoom isn't the user's doing.
     starting: bool,
     upgrade: Option<Upgrade>,
@@ -236,6 +240,8 @@ pub struct App {
     blocker_done: bool,
     /// Hosts that turned out to have no https, until Drift closes.
     http_only: HashSet<String>,
+    /// Sites that may run scripts in Drift Fortress, until it closes. Never written down.
+    trusted: HashSet<String>,
 
     folded: bool,
     settings: bool,
@@ -320,6 +326,23 @@ fn blocker_folder() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("blocker"))).unwrap_or_default()
 }
 
+/// Whether Windows was told of a proxy. Without one, the engine would ask the network for it, and anyone there could answer.
+fn has_proxy() -> bool {
+    let key = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings");
+    let (mut on, mut size) = (0u32, 4u32);
+    unsafe {
+        let set = RegGetValueW(HKEY_CURRENT_USER, key, w!("ProxyEnable"), RRF_RT_REG_DWORD, None, Some(&mut on as *mut _ as _), Some(&mut size)).is_ok() && on != 0;
+        set || RegGetValueW(HKEY_CURRENT_USER, key, w!("AutoConfigURL"), RRF_RT_REG_SZ, None, None, None).is_ok()
+    }
+}
+
+/// Asks before a file that can run. The engine asks nobody about it here.
+fn dare(hwnd: HWND, path: &str) -> bool {
+    let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let text = format!("{name} can run on this computer when it is opened, and could do harm. Nobody has checked it.\n\nSave it anyway?");
+    unsafe { MessageBoxW(Some(hwnd), &HSTRING::from(text), w!("Drift Fortress"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES }
+}
+
 fn close_window() {
     later_free(|| {
         if let Some(hwnd) = now(|a| a.hwnd) {
@@ -357,6 +380,7 @@ impl App {
             blocker: None,
             blocker_done: false,
             http_only: HashSet::new(),
+            trusted: HashSet::new(),
             folded: false,
             settings: false,
             field: None,
@@ -473,6 +497,14 @@ impl App {
     fn start_engine(&mut self) {
         let options = CoreWebView2EnvironmentOptions::default();
         unsafe { options.set_are_browser_extensions_enabled(true) };
+        if fortress::ON {
+            unsafe {
+                options.set_additional_browser_arguments(format!("{}{}", fortress::ENGINE, if has_proxy() { "" } else { " --no-proxy-server" }));
+                options.set_language("en-US".into());
+                // Reports of a crash hold parts of the page.
+                options.set_is_custom_crash_reporting_enabled(true);
+            }
+        }
         let options: ICoreWebView2EnvironmentOptions = options.into();
         let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(|error, env| {
             later(move |a| match error.and(env.ok_or(E_POINTER.into())) {
@@ -559,6 +591,10 @@ impl App {
             s.cast::<ICoreWebView2Settings4>()?.SetIsPasswordAutosaveEnabled(false)?;
             s.cast::<ICoreWebView2Settings5>()?.SetIsPinchZoomEnabled(false)?;
             s.cast::<ICoreWebView2Settings6>()?.SetIsSwipeNavigationEnabled(false)?;
+            if fortress::ON {
+                // The engine asks Microsoft about every address while even one view wants it to.
+                s.cast::<ICoreWebView2Settings8>()?.SetIsReputationCheckingRequired(false)?;
+            }
 
             // It draws the one page it was given and can never leave it.
             on!(l.wv, add_NavigationStarting, NavigationStartingEventHandler, move |_, args| {
@@ -702,6 +738,8 @@ impl App {
 
     fn dress_profile(&self, profile: &ICoreWebView2Profile, private: bool) {
         let look = match self.prefs.text("look").as_str() {
+            // Dark pages would tell sites something.
+            _ if fortress::ON && private => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
             "light" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_LIGHT,
             "dark" => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK,
             _ => COREWEBVIEW2_PREFERRED_COLOR_SCHEME_AUTO,
@@ -905,7 +943,7 @@ impl App {
     fn add_tab(&mut self, url: &str, at: usize) -> u32 {
         self.ids += 1;
         let icon = self.store.icon(&address::host(url));
-        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), space: self.space, ..Default::default() });
+        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), space: self.space, private: fortress::ON, ..Default::default() });
         self.dirty = true;
         self.ids
     }
@@ -926,7 +964,7 @@ impl App {
 
     fn new_tab(&mut self) {
         let from = self.active;
-        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && !t.private && self.group(t.id).is_none()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
+        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && t.private == fortress::ON && self.group(t.id).is_none()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
         let id = blank.unwrap_or_else(|| {
             let at = self.place(None);
             let id = self.add_tab("", at);
@@ -1083,7 +1121,7 @@ impl App {
         if unsafe { IsIconic(self.hwnd) }.as_bool() {
             _ = unsafe { ShowWindow(self.hwnd, SW_RESTORE) };
         }
-        self.ask(Question::Quit, "Quit Drift?", if busy { "A file is still downloading, and would stop." } else { "Your tabs come back next time." }, "Quit");
+        self.ask(Question::Quit, if fortress::ON { "Quit and forget everything?" } else { "Quit Drift?" }, if busy { "A file is still downloading, and would stop." } else if fortress::ON { "Your tabs, cookies and history are gone after this." } else { "Your tabs come back next time." }, "Quit");
     }
 
     fn ask(&mut self, about: Question, title: &str, detail: &str, yes: &str) {
@@ -1430,9 +1468,13 @@ impl App {
             s.SetIsWebMessageEnabled(false)?;
             s.cast::<ICoreWebView2Settings4>()?.SetIsGeneralAutofillEnabled(false)?;
             s.cast::<ICoreWebView2Settings4>()?.SetIsPasswordAutosaveEnabled(false)?;
+            if fortress::ON {
+                self.harden(l, &s)?;
+            }
 
             on!(l.wv, add_NavigationStarting, NavigationStartingEventHandler, move |_, args| {
-                args.map_or(Ok(()), |args| now(|a| a.starting(id, view, &args)).unwrap_or(Ok(())))
+                let Some(args) = args else { return Ok(()) };
+                now(|a| a.starting(id, view, &args)).unwrap_or_else(|| if fortress::ON { args.SetCancel(true) } else { Ok(()) })
             });
             on!(l.wv, add_ContentLoading, ContentLoadingEventHandler, move |wv, args| {
                 let (Some(wv), Some(args)) = (wv, args) else { return Ok(()) };
@@ -1521,8 +1563,19 @@ impl App {
                 later(move |a| a.heard(id, view));
                 Ok(())
             });
-            on!(l.wv, add_WebResourceRequested, WebResourceRequestedEventHandler, |_, args| {
-                args.map_or(Ok(()), |args| args.Request()?.Headers()?.SetHeader(w!("Sec-GPC"), w!("1")))
+            let env = self.env.clone();
+            on!(l.wv, add_WebResourceRequested, WebResourceRequestedEventHandler, move |_, args| {
+                let Some(args) = args else { return Ok(()) };
+                let request = args.Request()?;
+                if fortress::ON && now(|a| {
+                    let url = text(|p| request.Uri(p));
+                    a.tab(id).is_some_and(|t| t.view == view && t.clearing.as_ref() == Some(&url))
+                }) == Some(true) {
+                    let Some(env) = &env else { return Ok(()) };
+                    let empty = env.CreateWebResourceResponse(None, 200, w!("OK"), w!("Content-Type: text/html\r\nCache-Control: no-store"))?;
+                    return args.SetResponse(&empty);
+                }
+                request.Headers()?.SetHeader(w!("Sec-GPC"), w!("1"))
             });
             on!(l.ctl, add_ZoomFactorChanged, ZoomFactorChangedEventHandler, move |_, _| {
                 later(move |a| a.zoomed(id, view));
@@ -1540,6 +1593,65 @@ impl App {
                 Ok(())
             });
             self.wire_input(l, Which::Page(id))
+        }
+    }
+
+    /// What a page may do in Drift Fortress.
+    unsafe fn harden(&self, l: &Layer, s: &ICoreWebView2Settings) -> Result<()> {
+        s.SetIsScriptEnabled(false)?;
+        s.SetAreDevToolsEnabled(false)?;
+        // It would tell Microsoft where you go.
+        s.cast::<ICoreWebView2Settings8>()?.SetIsReputationCheckingRequired(false)?;
+        // Camera, microphone, location, notifications, what is copied, files, fonts, other devices: no.
+        on!(l.wv, add_PermissionRequested, PermissionRequestedEventHandler, |_, args| {
+            args.map_or(Ok(()), |a| {
+                a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                a.cast::<ICoreWebView2PermissionRequestedEventArgs2>()?.SetHandled(true)
+            })
+        });
+        // There is no going on past a bad certificate.
+        on!(l.wv.cast::<ICoreWebView2_14>()?, add_ServerCertificateErrorDetected, ServerCertificateErrorDetectedEventHandler, |_, args| {
+            args.map_or(Ok(()), |a| a.SetAction(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL))
+        });
+        // These reach a page's own frames and media queries too, which a script can't.
+        for (method, args) in [
+            ("Emulation.setDeviceMetricsOverride", json!({"width": 0, "height": 0, "deviceScaleFactor": 0, "mobile": false, "screenWidth": 1920, "screenHeight": 1080})),
+            ("Emulation.setTimezoneOverride", json!({"timezoneId": "UTC"})),
+            ("Emulation.setEmulatedMedia", json!({"features": [{"name": "prefers-color-scheme", "value": "light"}, {"name": "prefers-reduced-motion", "value": "no-preference"}, {"name": "prefers-contrast", "value": "no-preference"}, {"name": "color-gamut", "value": "srgb"}]})),
+            ("Emulation.setHardwareConcurrencyOverride", json!({"hardwareConcurrency": 4})),
+        ] {
+            _ = self.devtools(&l.wv, method, args, |_, _| {});
+        }
+        let own = s.cast::<ICoreWebView2Settings2>()?;
+        let agent = text(|p| own.UserAgent(p));
+        let version = agent.split("Chrome/").nth(1).and_then(|v| v.split('.').next()).unwrap_or("150").to_string();
+        let brands = |v: &str| json!([{"brand": "Chromium", "version": v}, {"brand": "Microsoft Edge", "version": v}, {"brand": "Not/A)Brand", "version": "8"}]);
+        let about = json!({
+            "brands": brands(&version), "fullVersionList": brands(&format!("{version}.0.0.0")), "platform": "Windows", "platformVersion": "10.0.0",
+            "architecture": "x86", "bitness": "64", "model": "", "mobile": false, "wow64": false,
+        });
+        _ = self.devtools(&l.wv, "Emulation.setUserAgentOverride", json!({"userAgent": agent, "acceptLanguage": "en-US,en", "userAgentMetadata": about}), |_, _| {});
+        Ok(())
+    }
+
+    fn trusts(&self, host: &str) -> bool {
+        !fortress::ON || self.trusted.contains(fortress::site(host))
+    }
+
+    /// Lets the site in front run its scripts, or stops it from now on.
+    fn turn_scripts(&mut self) {
+        let host = self.active().host();
+        if !fortress::ON || host.is_empty() {
+            return;
+        }
+        let site = fortress::site(&host).to_string();
+        let on = !self.trusts(&host);
+        if on { _ = self.trusted.insert(site.clone()) } else { _ = self.trusted.remove(&site) }
+        self.dirty = true;
+        self.toast(&if on { format!("{site} may run scripts until you close Drift Fortress") } else { format!("Scripts are blocked on {site}") });
+        // Pages of it that are open elsewhere go by the new rule too.
+        for t in self.tabs.iter().filter(|t| t.painted && fortress::site(&t.host()) == site) {
+            _ = t.layer.as_ref().map(|l| unsafe { l.wv.Reload() });
         }
     }
 
@@ -1589,7 +1701,7 @@ impl App {
             if secure && !given_up && !address::is_local(&host) && address::split(&to).is_some_and(|s| s.0 == "http") {
                 if t.upgrade.take().is_some() {
                     // https sent us back to http.
-                    self.http_only.insert(host);
+                    self.http_only.insert(host.clone());
                 } else {
                     t.upgrade = Some(Upgrade { url: to.clone(), since: Instant::now(), ours, from: from.clone() });
                     instead = Some(format!("https{}", &to[4..]));
@@ -1607,6 +1719,41 @@ impl App {
                     }
                 });
                 return Ok(());
+            }
+        }
+        if fortress::ON {
+            if address::split(&url).is_some_and(|s| s.0 == "http") && !address::is_loopback(&host) {
+                unsafe { args.SetCancel(true)? };
+                later(move |a| {
+                    a.toast(&fortress::no_https(&host));
+                    a.stayed(id);
+                });
+                return Ok(());
+            }
+            // The switch is the view's, not the page's. If it were turned on for a page to come, the one still there could run its scripts
+            // until then, or for as long as it likes when nothing comes. So an empty page takes the place first: `content` goes on from there.
+            let may = self.trusts(&host);
+            if let Some(s) = self.tab(id).and_then(|t| t.layer.as_ref()).and_then(|l| unsafe { l.wv.Settings().ok() }) {
+                let on = unsafe { flag(|p| s.IsScriptEnabled(p)) };
+                // What isn't a web page, like a link to a mail program, takes no page's place.
+                if !address::is_web(&url) {
+                } else if !may {
+                    unsafe { s.SetIsScriptEnabled(false)? };
+                } else if !on && !sends {
+                    // What a form sends can't be asked for twice, so its answer comes without scripts, and the page after it has them.
+                    if redirected {
+                        unsafe { args.SetCancel(true)? };
+                        let t = self.tab_mut(id);
+                        (t.navigation, t.loading, t.pending) = (0, true, Some(url.clone()));
+                        later(move |a| {
+                            if a.seen_in(id, view).is_some() {
+                                a.ask_again(id, url, ours, from);
+                            }
+                        });
+                        return Ok(());
+                    }
+                    self.tab_mut(id).clearing = Some(url.clone());
+                }
             }
         }
         let Some(t) = self.seen_in(id, view) else { return Ok(()) };
@@ -1646,7 +1793,15 @@ impl App {
         if url == "about:blank" && !awaited && !t.painted && t.pending.is_some() {
             return;
         }
-        (t.painted, t.starting) = (true, false);
+        if fortress::ON && awaited && t.clearing.take_if(|c| *c == url).is_some() {
+            t.hollow = true;
+            // Asked for as it was the first time, so the site still sees who sent the visitor.
+            if let Some(l) = &t.layer {
+                _ = unsafe { l.wv.Settings().and_then(|s| s.SetIsScriptEnabled(true)).and_then(|_| l.wv.Reload()) };
+            }
+            return;
+        }
+        (t.painted, t.starting, t.hollow) = (true, false, false);
         if awaited {
             t.pending = None;
             if !error {
@@ -1692,8 +1847,19 @@ impl App {
         let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
         (t.loading, t.starting, t.pending, t.sent, t.target, t.upgrade) = (false, false, None, None, None, None);
         self.dirty = true;
+        t.clearing = None;
+        let hollow = std::mem::take(&mut t.hollow);
         let Some(l) = t.layer.as_ref().filter(|_| t.painted) else { return };
         let (url, title) = unsafe { (text(|p| l.wv.Source(p)), text(|p| l.wv.DocumentTitle(p))) };
+        if fortress::ON {
+            // The page that stays goes by its own rule again. If only an empty one is left, as when a link turns out to be a file, the one before comes back.
+            let may = self.trusted.contains(fortress::site(&address::host(&url)));
+            _ = unsafe { l.wv.Settings().and_then(|s| s.SetIsScriptEnabled(may)) };
+            if hollow && unsafe { flag(|p| l.wv.CanGoBack(p)) } {
+                _ = unsafe { l.wv.GoBack() };
+                return;
+            }
+        }
         if !url.is_empty() {
             t.title = given(title, &url);
             self.arrived(id, url);
@@ -1703,6 +1869,9 @@ impl App {
     /// The site has no https after all: the page loads as asked.
     fn without_https(&mut self, id: u32) {
         let Some(u) = self.tab_mut(id).upgrade.take() else { return };
+        if fortress::ON {
+            return self.toast(&fortress::no_https(&address::host(&u.url)));
+        }
         self.http_only.insert(address::host(&u.url));
         let t = self.tab_mut(id);
         (t.loading, t.pending) = (true, Some(u.url.clone()));
@@ -1842,7 +2011,7 @@ impl App {
             later_free(move || {
                 let path = text(|p| unsafe { args.ResultFilePath(p) });
                 _ = unsafe {
-                    match choose(hwnd, Pick::Save(Path::new(&path))) {
+                    match Some(()).filter(|_| !fortress::ON || !fortress::risky(&path) || dare(hwnd, &path)).and_then(|_| choose(hwnd, Pick::Save(Path::new(&path)))) {
                         Some(to) => args.SetResultFilePath(&HSTRING::from(to)),
                         None => args.SetCancel(true),
                     }
@@ -1890,7 +2059,7 @@ impl App {
 
     /// What runs in every page before the page itself: hidden things, and the privacy signal.
     fn page_script(&mut self, id: u32) {
-        let mut script = String::new();
+        let mut script = if fortress::ON { fortress::shield() } else { String::new() };
         let signal = self.prefs.on("privacy.gpc");
         if signal {
             script += scripts::PRIVACY_SIGNAL;
@@ -2555,6 +2724,10 @@ impl App {
                 self.set("shield", json!(!self.prefs.on("shield")));
                 self.focus_now();
             }
+            "view.scripts" => {
+                self.turn_scripts();
+                self.focus_now();
+            }
             "view.look" => self.set("look", json!(if self.dark() { "light" } else { "dark" })),
             "view.zoomIn" => self.zoom_by(1.1),
             "view.zoomOut" => self.zoom_by(1.0 / 1.1),
@@ -2914,7 +3087,7 @@ impl App {
         self.sent = Instant::now();
         self.stop_timer(TIMER_STATE);
         let t = self.active();
-        let title = format!("{}{}", address::window_title(&t.url, &t.title), if t.private { " (private)" } else { "" });
+        let title = format!("{}{}", address::window_title(&t.url, &t.title), if fortress::ON && !t.blank() { " \u{b7} Fortress" } else if t.private && !fortress::ON { " (private)" } else { "" });
         if title != self.title {
             _ = unsafe { SetWindowTextW(self.hwnd, &HSTRING::from(&title)) };
             self.title = title;
@@ -2928,7 +3101,7 @@ impl App {
             .tabs
             .iter()
             .filter(|t| t.space == self.space)
-            .map(|t| json!({"id": t.id, "private": t.private, "audible": t.audible, "muted": t.muted, "tiled": self.group(t.id).map(|g| g.pages()[0]), "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.layer.is_some()}))
+            .map(|t| json!({"id": t.id, "private": t.private && !fortress::ON, "audible": t.audible, "muted": t.muted, "tiled": self.group(t.id).map(|g| g.pages()[0]), "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.layer.is_some()}))
             .collect();
         let can = |get: fn(&ICoreWebView2, *mut BOOL) -> Result<()>| t.layer.as_ref().is_some_and(|l| flag(|p| get(&l.wv, p)));
         let (c, all) = (self.card(), self.area);
@@ -2936,12 +3109,12 @@ impl App {
             "type": "state", "tabs": tabs, "active": self.active,
             "canBack": can(|w, p| unsafe { w.CanGoBack(p) }), "canForward": can(|w, p| unsafe { w.CanGoForward(p) }),
             "blocking": self.prefs.on("shield") && if t.private && !t.blank() { self.private_blocker != Some(false) } else { self.blocker.is_some() || !self.blocker_done },
-            "tiles": self.tiles_state(), "glide": !self.gliding.is_empty(), "space": self.space, "spaces": self.spaces().iter().map(|s| s.0).collect::<Vec<_>>(), "marked": self.store.bookmarked(&t.url), "private": t.private,
+            "tiles": self.tiles_state(), "glide": !self.gliding.is_empty(), "space": self.space, "spaces": self.spaces().iter().map(|s| s.0).collect::<Vec<_>>(), "marked": self.store.bookmarked(&t.url), "private": t.private && !fortress::ON, "scripts": self.trusts(&t.host()),
             "fold": self.fold(), "side": self.side_now(), "fullscreen": self.is_full(), "dark": look.dark, "tint": format!("#{:06x}", look.frame),
             "card": {"x": c.left as f64 / s, "y": c.top as f64 / s, "w": (c.right - c.left) as f64 / s, "h": (c.bottom - c.top) as f64 / s, "r": self.radius()},
             "area": {"x": all.left as f64 / s, "y": all.top as f64 / s, "w": (all.right - all.left) as f64 / s, "h": (all.bottom - all.top) as f64 / s},
             "blank": t.blank(), "settings": self.settings,
-            "platform": {"version": env!("CARGO_PKG_VERSION"), "engine": self.env.as_ref().map(|e| text(|p| unsafe { e.BrowserVersionString(p) }))}
+            "platform": {"name": fortress::NAME, "missing": if fortress::ON { json!(["blocking"]) } else { json!(["scripts"]) }, "version": env!("DRIFT_VERSION"), "engine": self.env.as_ref().map(|e| text(|p| unsafe { e.BrowserVersionString(p) }))}
         })
     }
 

@@ -116,6 +116,11 @@ class MainActivity : Activity() {
 
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(base)
+        if (Fortress.ON) {
+            // Sites are told the phone's language. Fortress speaks English, so that says nothing.
+            android.os.LocaleList.setDefault(android.os.LocaleList(java.util.Locale.US))
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+        }
         disk = Disk(java.io.File(base.filesDir, "drift"))
         prefs = Prefs(disk)
         // From Android 12 the phone itself keeps the app's look (see applyLook).
@@ -182,7 +187,7 @@ class MainActivity : Activity() {
         shown().forEach { it.view.onPause() }
         front?.used = now()
         tabs.mate?.used = now()
-        if (running) CookieManager.getInstance().flush()
+        if (running && !Fortress.ON) CookieManager.getInstance().flush()
         saveTabs()
         disk.flush()
     }
@@ -193,6 +198,12 @@ class MainActivity : Activity() {
         pages.clear()
         if (!dead) Drift.forget()
         super.onDestroy()
+        if (Fortress.ON && isFinishing) {
+            // The engine keeps things in memory and writes them down when it likes. Without the program there is nothing left to do so.
+            disk.flush()
+            Drift.wipe(this, true)
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     override fun onTrimMemory(level: Int) {
@@ -368,7 +379,7 @@ class MainActivity : Activity() {
     /** A private page stays out of the pictures Android takes for its list of apps. */
     private fun veil() {
         val on = front?.secret == true || tabs.mate?.secret == true || panel?.tag in listOf("tabs", "pick") && tabs.all.any { it.secret }
-        window.setFlags(if (on) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
+        window.setFlags(if (on && !BuildConfig.DEBUG) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     /** What the phone's own bars and keyboard take, for the window and the panel over it. */
@@ -422,7 +433,7 @@ class MainActivity : Activity() {
         val url = problem?.url ?: tab.url
         val pending = page?.pending
         veil()
-        veil.visibility = if (tab.secret) View.VISIBLE else View.GONE
+        veil.visibility = if (tab.secret && !Fortress.ON) View.VISIBLE else View.GONE
         val shown = Address.shown(url)
         // The page in the card keeps its own name until another one really is there; what is on its way is named on its own.
         val coming = pending?.let { "Opening ${Address.tail(Address.host(it))}\u2026" }
@@ -550,7 +561,7 @@ class MainActivity : Activity() {
 
     private fun untouched(t: Tab) = t.url.isEmpty() && t.wanted.isEmpty() && !t.pinned && pages[t.id] == null
 
-    fun newTab(secret: Boolean = false) {
+    fun newTab(secret: Boolean = Fortress.ON) {
         closePanel()
         if (front?.let { untouched(it) && it.secret == secret } != true) activate(blank(secret).id)
         AddressPanel(this).show()
@@ -571,7 +582,7 @@ class MainActivity : Activity() {
     private fun start(): Boolean {
         if (running) return true
         if (dead) return false
-        try { Drift.watchWorkers(); Drift.tidy(); android.webkit.WebView(this).destroy() } catch (e: Exception) { noEngine(); return false }
+        try { Drift.wipe(this); Fortress.starting(true); Drift.watchWorkers(); Drift.tidy(); android.webkit.WebView(this).destroy() } catch (e: Exception) { noEngine(); return false } finally { Fortress.starting(false) }
         running = true
         return true
     }
@@ -649,6 +660,17 @@ class MainActivity : Activity() {
         if (front?.secret == true) closeTab(front.id)
     }
 
+    /** Lets the site in front run its scripts, or stops it from now on. */
+    fun turnScripts() {
+        closePanel()
+        val host = Address.host(front?.url.orEmpty()).ifEmpty { return }
+        if (!Page.SCRIPTS) return say("Update Android System WebView first: this one can't hide your phone from scripts")
+        val on = Fortress.turn(host)
+        pages.values.forEach(Page::settings)
+        say(if (on) "${Fortress.site(host)} may run scripts until you close Fortress" else "Scripts are blocked on ${Fortress.site(host)}")
+        pages.values.filter { Fortress.site(host) == Fortress.site(Address.host(it.tab.url)) }.forEach { it.renew(it.tab.url) }
+    }
+
     fun closeOthers(id: Int) {
         for (t in tabs.all.filter { it.id != id && !it.pinned && it.id != tabs.active }) closeTab(t.id)
         front?.let { if (it.id != id && !it.pinned) closeTab(it.id) }
@@ -699,6 +721,7 @@ class MainActivity : Activity() {
         }
     }
 
+    fun has(p: Page) = pages[p.tab.id] === p
     fun icon(tab: Tab) = pages[tab.id]?.icon
 
     // ---------- What pages say ----------
@@ -780,9 +803,10 @@ class MainActivity : Activity() {
     fun download(p: Page, url: String, agent: String?, disposition: String?, type: String?, known: Boolean = true) {
         changed()
         if (p.empty) main.post { closeTab(p.tab.id) } else if (!isFront(p)) return
+        if (Fortress.refuses(url)) return say("Not saved: ${Address.host(url)} would send it unprotected")
         if (!Address.isWeb(url)) return say("Drift can't save this file: the page made it itself")
         val file = Address.fileName(URLUtil.guessFileName(url, disposition, type))
-        asks.ask("Save $file?", "From ${Address.host(url)}, into Downloads.", "Save") {
+        asks.ask("Save $file?", "From ${Address.host(url)}, into Downloads." + if (Fortress.ON && Fortress.risky(file)) "\n\nThis kind of file can do harm when it is opened, and nobody has checked it." else "", "Save") {
             try {
                 val request = DownloadManager.Request(Uri.parse(url)).setTitle(file).setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, file)
                     .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)

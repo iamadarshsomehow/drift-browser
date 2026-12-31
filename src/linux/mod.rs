@@ -9,6 +9,7 @@ mod suggest;
 mod ui;
 
 use browser::App;
+use crate::fortress;
 use gtk::{gio, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
@@ -105,7 +106,8 @@ struct Places {
     downloads: PathBuf,
 }
 
-const NAME: &str = "app.drift.browser";
+const NAME: &str = if fortress::ON { "app.drift.fortress" } else { "app.drift.browser" };
+const FOLDER: &str = if fortress::ON { "drift-fortress" } else { "drift" };
 
 pub fn main() -> ExitCode {
     let mut chosen = None;
@@ -115,7 +117,7 @@ pub fn main() -> ExitCode {
         if arg == "--data" {
             chosen = args.next().map(PathBuf::from);
         } else if arg == "--version" {
-            println!("Drift {}", env!("CARGO_PKG_VERSION"));
+            println!("{} {}", fortress::NAME, env!("DRIFT_VERSION"));
             return ExitCode::SUCCESS;
         } else if arg == "--help" || arg == "-h" {
             println!("Usage: drift [--data FOLDER] [ADDRESS...]");
@@ -132,7 +134,7 @@ pub fn main() -> ExitCode {
             folder.hash(&mut hash);
             (format!("{NAME}.d{:016x}", hash.finish()), Places { cache: folder.join("cache"), data: folder, downloads: downloads() })
         }
-        None => (NAME.into(), Places { data: glib::user_data_dir().join("drift"), cache: glib::user_cache_dir().join("drift"), downloads: downloads() }),
+        None => (NAME.into(), Places { data: glib::user_data_dir().join(FOLDER), cache: glib::user_cache_dir().join(FOLDER), downloads: downloads() }),
     };
     if let Err(e) = make_private(&places.data) {
         eprintln!("Drift can't use the folder {}: {e}", places.data.display());
@@ -149,8 +151,14 @@ pub fn main() -> ExitCode {
             }
         }
     }
+    if fortress::ON {
+        // The engine's processes read these: scripts are only interpreted, no WebAssembly, and it is Greenwich everywhere.
+        for (name, value) in [("JSC_useJIT", "0"), ("JSC_useWasm", "0"), ("JSC_useWebAssembly", "0"), ("TZ", "UTC"), ("WEBKIT_INSPECTOR_SERVER", ""), ("WEBKIT_INSPECTOR_HTTP_SERVER", "")] {
+            if value.is_empty() { std::env::remove_var(name) } else { std::env::set_var(name, value) }
+        }
+    }
     glib::set_prgname(Some(NAME));
-    glib::set_application_name("Drift");
+    glib::set_application_name(fortress::NAME);
     let app = gtk::Application::new(Some(&id), gio::ApplicationFlags::HANDLES_COMMAND_LINE);
     let places = RefCell::new(Some(places));
     app.connect_command_line(move |app, line| {

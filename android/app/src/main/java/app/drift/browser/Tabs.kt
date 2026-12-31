@@ -58,7 +58,7 @@ class Tabs {
     fun find(id: Int) = all.firstOrNull { it.id == id }
 
     fun add(place: String, url: String = "", title: String = "", now: Long, secret: Boolean = false): Tab {
-        val tab = Tab(++last, url, title, secret)
+        val tab = Tab(++last, url, title, secret || Fortress.ON)
         tab.used = now
         val pins = all.count { it.pinned }
         val here = all.indexOfFirst { it.id == active }

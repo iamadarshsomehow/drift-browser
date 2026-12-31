@@ -29,7 +29,7 @@ class Page(private val host: MainActivity, val tab: Tab) {
             super.onCreateInputConnection(info).also { if (tab.secret) info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
     }
     /** A private tab's cookies are its own. The engine wants to know before anything else is done with the view. */
-    val cookies: CookieManager = if (tab.secret) Drift.secret().let { WebViewCompat.setProfile(view, it.name); it.cookieManager } else CookieManager.getInstance()
+    val cookies: CookieManager = if (tab.secret && !Fortress.ON) Drift.secret().let { WebViewCompat.setProfile(view, it.name); it.cookieManager } else CookieManager.getInstance()
     /** What the user asked for and hasn't got yet. */
     var pending: String? = null
         private set(to) { field = to; tab.wanted = to.orEmpty() }
@@ -65,7 +65,8 @@ class Page(private val host: MainActivity, val tab: Tab) {
 
     init {
         view.settings.apply {
-            javaScriptEnabled = true
+            javaScriptEnabled = !Fortress.ON
+            if (Fortress.ON) { setGeolocationEnabled(false); mediaPlaybackRequiresUserGesture = true; javaScriptCanOpenWindowsAutomatically = false }
             domStorageEnabled = true
             allowFileAccess = false
             allowContentAccess = false
@@ -76,11 +77,14 @@ class Page(private val host: MainActivity, val tab: Tab) {
             displayZoomControls = false
             useWideViewPort = true
             loadWithOverviewMode = true
+            if (Fortress.ON && WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) WebSettingsCompat.setRequestedWithHeaderOriginAllowList(this, emptySet())
         }
         view.webViewClient = Client()
         view.webChromeClient = Chrome()
         view.setDownloadListener { url, agent, disposition, type, _ ->
             pending = null
+            // The page the file was asked for on made room for one that never came.
+            if (hollow && view.canGoBack()) { hollow = false; view.goBack() }
             host.download(this, url, agent, disposition, type)
         }
         view.setFindListener { at, all, done -> if (done) host.found(this, at, all) }
@@ -97,6 +101,7 @@ class Page(private val host: MainActivity, val tab: Tab) {
         scripts.clear()
         if (!SCRIPTS) return
         fun add(js: String, where: String = "*") { try { scripts += WebViewCompat.addDocumentStartJavaScript(view, js, setOf(where)) } catch (_: IllegalArgumentException) { } }
+        if (Fortress.ON) { add(Fortress.guard()); add(Fortress.shield(shield(host))) }
         if (host.prefs.on("privacy.gpc")) add(Scripts.PRIVACY_SIGNAL)
         if (host.prefs.on("privacy.clickIDs")) add(Scripts.CLICK_IDS)
         if (tab.desktop) add(Scripts.DESKTOP)
@@ -107,7 +112,9 @@ class Page(private val host: MainActivity, val tab: Tab) {
     private fun agent() {
         val s = view.settings
         // Drift is a browser, not an app showing a page; sites turn the latter's sign-ins away.
-        val own = WebSettings.getDefaultUserAgent(host).replace("; wv)", ")").replace("Version/4.0 ", "")
+        val named = WebSettings.getDefaultUserAgent(host).replace("; wv)", ")").replace("Version/4.0 ", "")
+        // The engine's own says which phone this is, and which Android. Chrome no longer does, and what it says is this.
+        val own = if (Fortress.ON) named.replace(Regex("\\(Linux;[^)]*\\)"), "(Linux; Android 10; K)").replace(Regex("Chrome/(\\d+)[.\\d]*"), "Chrome/$1.0.0.0") else named
         val version = Regex("Chrome/(\\d+)").find(own)?.groupValues?.get(1) ?: "120"
         val wanted = if (tab.desktop) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$version.0.0.0 Safari/537.36" else own
         if (s.userAgentString == wanted) return
@@ -138,14 +145,40 @@ class Page(private val host: MainActivity, val tab: Tab) {
         problem = null
         pending = url
         progress = 5
+        if (Fortress.refuses(url)) return kotlin.run { main.post { failed(url, false, "It has no secure connection, so Fortress doesn't open it.") } }
         view.loadUrl(url)
+        host.changed()
+    }
+
+    /** Whether the engine runs scripts now. Read from its own threads. */
+    @Volatile private var scripted = !Fortress.ON
+    /**
+     * The switch is the view's, not the page's. If it were turned for a page to come, the one still there could run its scripts until then,
+     * or for as long as it likes when nothing comes. So an empty page takes the place first, and once it has, `arrived` turns the switch.
+     */
+    private fun rule(url: String) { scripted = Fortress.trusts(Address.host(url)); if (Fortress.ON) view.settings.javaScriptEnabled = scripted }
+    private fun misruled(url: String) = Fortress.ON && Address.isWeb(url) && scripted != Fortress.trusts(Address.host(url))
+
+    /** The empty page that made room, the answer to a form that came without scripts, and whether the page on screen is an empty one. */
+    @Volatile private var emptied = ""
+    @Volatile private var answered = ""
+    private var hollow = false
+
+    /** Loads the address the tab is at once more. With a part of a page in it, the engine would only look for that part. */
+    fun renew(url: String) {
+        if ('#' !in url || Fortress.refuses(url)) return go(url)
+        heard()
+        problem = null
+        pending = url
+        progress = 5
+        view.reload()
         host.changed()
     }
 
     private fun heard() { messages = 0; quiet = false }
     private fun settle() { main.removeCallbacks(late); upgrade = null }
 
-    private fun downgrade() { val back = upgrade ?: return; go(back) }
+    private fun downgrade() { val back = upgrade ?: return; if (!Fortress.ON) go(back) }
 
     fun reload() {
         val p = problem
@@ -172,6 +205,17 @@ class Page(private val host: MainActivity, val tab: Tab) {
     /** A document took the place of the last one. Nothing else may say where the tab is. */
     private fun arrived(url: String, reload: Boolean) {
         if (url == stale) { stale = null; return }
+        if (misruled(url) && url != answered) {
+            // Also where a page got here by a way nobody asked about, like a form sent on to another site.
+            if (url != emptied) host.say("A form was sent here. If this looks wrong, allow both sites and send it again.")
+            begun = false
+            hollow = true
+            rule(url)
+            view.stopLoading()
+            main.post { if (host.has(this)) renew(url) }
+            return
+        }
+        hollow = false
         val same = !begun
         begun = false
         if (same && pending != null) {
@@ -202,7 +246,7 @@ class Page(private val host: MainActivity, val tab: Tab) {
     private fun failed(url: String, certificate: Boolean, text: String) {
 
         val back = upgrade
-        if (back != null && Address.host(back) == Address.host(url)) { stale = url; begun = false; return go(back) }
+        if (Fortress.ON) upgrade = null else if (back != null && Address.host(back) == Address.host(url)) { stale = url; begun = false; return go(back) }
         pending = null
         progress = 100
         if (problem?.url != url) problem = Problem(url, certificate, text)
@@ -239,7 +283,13 @@ class Page(private val host: MainActivity, val tab: Tab) {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             return when (Step.of(url, request.isForMainFrame, request.hasGesture(), host.isFront(this@Page))) {
-                Step.LOAD -> { if (request.isForMainFrame) mainUrl = url; false }
+                Step.LOAD -> {
+                    // A plain address is tried with https, and asked for anew. So is one a site sends on to, if it has another rule for scripts:
+                    // `shouldInterceptRequest` never hears of those.
+                    if (request.isForMainFrame && (Fortress.refuses(url) || request.isRedirect && misruled(url))) { main.post { open(url) }; return true }
+                    if (request.isForMainFrame) mainUrl = url
+                    false
+                }
                 Step.REFUSE -> true
                 Step.ASK -> { host.leave(this@Page, url, request.isForMainFrame); true }
             }
@@ -247,7 +297,18 @@ class Page(private val host: MainActivity, val tab: Tab) {
 
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
             val url = request.url.toString()
-            if (request.isForMainFrame) { mainUrl = url; return null }
+            if (request.isForMainFrame) {
+                mainUrl = url
+                val sent = request.method == "POST"
+                answered = ""
+                if (misruled(url)) {
+                    // What a form sends can't be asked for twice, so its answer comes without scripts, and the page after it has them.
+                    if (sent && !scripted) { answered = url; return null }
+                    if (!sent) emptied = url
+                    return Drift.empty()
+                }
+                return null
+            }
             return if (Drift.blocking && Drift.blocker.blocks(url, pageHost, Address.host(mainUrl))) Drift.refusal() else null
         }
 
@@ -338,6 +399,9 @@ class Page(private val host: MainActivity, val tab: Tab) {
     }
 
     companion object {
+        private var js: String? = null
+        private fun shield(host: MainActivity) = js ?: host.assets.open("fortress.js").bufferedReader().use { it.readText() }.also { js = it }
+
         /** Whether this phone's engine can run a script before a page's own. */
         val SCRIPTS by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }
     }

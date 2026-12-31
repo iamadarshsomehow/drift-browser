@@ -1,0 +1,5 @@
+<network-security-config>
+  <!-- Nothing plain leaves the phone; pages from the phone itself may be plain. Certificates somebody added to it count for nothing. -->
+  <base-config cleartextTrafficPermitted="false"><trust-anchors><certificates src="system"/></trust-anchors></base-config>
+  <domain-config cleartextTrafficPermitted="true"><domain includeSubdomains="true">localhost</domain></domain-config>
+</network-security-config>

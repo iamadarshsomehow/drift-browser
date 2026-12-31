@@ -153,13 +153,13 @@ fn asked_to_show() -> SHOW_WINDOW_CMD {
 }
 
 pub fn say(text: &str) {
-    unsafe { MessageBoxW(Some(WINDOW.get()), &HSTRING::from(text), w!("Drift"), MB_OK | MB_ICONINFORMATION) };
+    unsafe { MessageBoxW(Some(WINDOW.get()), &HSTRING::from(text), &HSTRING::from(crate::fortress::NAME), MB_OK | MB_ICONINFORMATION) };
 }
 
 pub fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let chosen = std::iter::from_fn(|| args.next()).skip_while(|a| a != "--data").nth(1).map(PathBuf::from);
-    let folder = chosen.or_else(|| known_folder(&FOLDERID_LocalAppData).map(|p| p.join("Drift"))).ok_or(E_FAIL)?;
+    let folder = chosen.or_else(|| known_folder(&FOLDERID_LocalAppData).map(|p| p.join(crate::fortress::NAME))).ok_or(E_FAIL)?;
     let folder = std::path::absolute(&folder).unwrap_or(folder);
     if let Err(e) = std::fs::create_dir_all(&folder) {
         say(&format!("Drift can't use the folder {}.\n{e}", folder.display()));

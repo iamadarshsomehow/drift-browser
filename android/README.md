@@ -5,7 +5,7 @@ Version 3.0.1, package `app.drift.browser`, Android 10 and later. Kotlin and pla
 ## Build
 Needs JDK 21 and an Android SDK with platform 36.1 and build tools 36.0.0.
 
-1. Keep `android/` and `data/` side by side: the build reads `../data/settings.json`. On Windows, use a folder with a short path.
+1. Keep `android/` and `data/` side by side: the build reads `../data/settings.json` and `../data/fortress.js`. On Windows, use a folder with a short path.
 2. Write `android/local.properties` with one line, such as `sdk.dir=C\:/Users/you/AppData/Local/Android/Sdk`.
 3. With `JAVA_HOME` set to the JDK, run in `android/`:
 
@@ -13,7 +13,7 @@ Needs JDK 21 and an Android SDK with platform 36.1 and build tools 36.0.0.
 gradlew testDebugUnitTest assembleDebug assembleRelease
 ```
 
-The results are `app/build/outputs/apk/debug/app-debug.apk` and `app/build/outputs/apk/release/app-release-unsigned.apk`. The release one must be signed before a phone accepts it.
+The build makes two apps: Drift, and Drift Fortress (`app.drift.fortress`), which is the same code with `BuildConfig.FORTRESS` on and the files in `app/src/fortress` laid over it. The results are in `app/build/outputs/apk/drift` and `app/build/outputs/apk/fortress`. The release ones must be signed before a phone accepts them.
 
 ## Files (`app/src/main/java/app/drift/browser`)
 | File | Purpose |

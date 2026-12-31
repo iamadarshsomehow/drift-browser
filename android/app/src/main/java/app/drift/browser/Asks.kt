@@ -72,6 +72,7 @@ class Asks(private val host: MainActivity) {
     private val needs = mapOf("camera" to listOf(CAMERA), "microphone" to listOf(RECORD_AUDIO), "location" to listOf(ACCESS_FINE_LOCATION, ACCESS_COARSE_LOCATION))
 
     fun permission(page: Page, request: PermissionRequest) {
+        if (Fortress.ON) return request.deny()
         val wanted = request.resources.filter { it in kinds }
         site(page, request.origin.toString(), wanted.map { kinds.getValue(it) }, { asking = request }) { yes ->
             asking = null
@@ -81,7 +82,7 @@ class Asks(private val host: MainActivity) {
 
     fun cancelled(request: PermissionRequest) { if (asking === request) { asking = null; open?.dismiss() } }
 
-    fun location(page: Page, origin: String, answer: GeolocationPermissions.Callback) = site(page, origin, listOf("location"), {}) { answer.invoke(origin, it, false) }
+    fun location(page: Page, origin: String, answer: GeolocationPermissions.Callback) = if (Fortress.ON) answer.invoke(origin, false, false) else site(page, origin, listOf("location"), {}) { answer.invoke(origin, it, false) }
 
     private fun site(page: Page, from: String, what: List<String>, asked: () -> Unit, done: (Boolean) -> Unit) {
         val origin = Address.origin(from)

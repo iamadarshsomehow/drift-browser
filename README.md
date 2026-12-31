@@ -18,6 +18,8 @@
   <img src="docs/images/hero-light.webp" width="100%" alt="Drift on Windows, Linux and Android, with pages side by side in each">
 </picture>
 
+**Want more privacy than comfort?** There is a second download: [Drift Fortress](#drift-fortress).
+
 </div>
 
 ## Light as air
@@ -81,6 +83,46 @@ The address sits at the bottom, by your thumb. Swipe it to change tabs, or pull 
 |---|---|---|---|
 | ![Two pages in split view](docs/images/android-split.png) | ![The tab list](docs/images/android-tabs.png) | ![Settings](docs/images/android-settings.png) | ![A new tab](docs/images/android-home.png) |
 
+## Drift Fortress
+
+<img src="assets/drift-fortress.png" width="96" align="right" alt="The Drift Fortress icon: a shield with waves">
+
+**The same browser with the drawbridge up.** A separate app that lives beside Drift, for when privacy comes before comfort. Everything is on from the first start, and there is nothing to set up.
+
+<a href="../../releases/download/fortress-v1.0.0/Drift-Fortress-1.0.0-windows-x64.zip"><img src="docs/images/fortress-windows.svg" height="56" alt="Get Drift Fortress 1.0.0 for Windows"></a>
+<a href="../../releases/download/fortress-v1.0.0/Drift-Fortress-1.0.0-android.apk"><img src="docs/images/fortress-android.svg" height="56" alt="Get Drift Fortress 1.0.0 for Android"></a>
+<a href="../../releases/download/fortress-v1.0.0/Drift-Fortress-1.0.0-linux-amd64.deb"><img src="docs/images/fortress-linux.svg" height="56" alt="Get Drift Fortress 1.0.0 for Linux, as a .deb"></a>
+
+| | Drift | Drift Fortress |
+|---|---|---|
+| **Scripts** | Run | **Blocked on every site** until you allow that one site, and forgotten when you close |
+| **Cookies, history, cache** | Kept | **Gone when you close.** Only your bookmarks and settings stay |
+| **Plain http** | Marked "Not secure" | **Not opened** |
+| **Camera, microphone, location, notifications** | Sites may ask | **Always refused** |
+| **What your device looks like** | As it is | Processor, memory, screen, time zone and language **answer the same for everyone** |
+| **Graphics card, drawings, sound** | Readable | **Nothing to read**: no WebGL, and drawings and sound come back empty |
+| **Video calls (WebRTC)** | Allowed | **Off**, so they can't give away your network address |
+| **WebAssembly** | On | **Off** |
+| **Fast script compiler (JIT)**, where many browser attacks begin | On | **Off** on Windows and Linux |
+| **Search** | Your choice, Google at first | Your choice, DuckDuckGo at first, and nothing sent while you type |
+
+To let a site run its scripts, press the script button or <kbd>Alt</kbd> <kbd>S</kbd>. On Android it is in the menu.
+
+### What it can't do
+
+No browser can leave *no* fingerprint, so here is what is left:
+
+- **Sites still see your IP address**, your kind of browser and system, and the size of the page. Fortress does not make you anonymous. For that, use [Tor Browser](https://www.torproject.org).
+- **A site you allow gets a chance to try tricks.** Only allow sites you trust.
+- **Few people use it**, so its unusual answers can stand out by themselves.
+- Pages can still work out some things without scripts: the fonts that come with your system, and on Android and Linux the real size and sharpness of the screen.
+- **Android** has no switch to turn off the fast compiler, and its other protections are done by a script of ours rather than by the engine.
+- On Windows, Microsoft's check for dangerous sites (SmartScreen) is **off**, because it tells Microsoft where you go. Nothing else warns you.
+- Your internet provider can still see which sites you visit. Files you download stay until you delete them. On Android, screenshots of Fortress are blocked.
+- **Some sites will look plain or not work**, and allowed ones run slower. Signing in often needs scripts.
+
+It was attacked from the side of a website, with over a hundred checks on Windows, Ubuntu and an Android emulator. It has **not** had a professional security audit, and has not been tried on a real phone. The attacks for Windows and Linux are in [`tests/`](tests).
+
 ## Install
 
 ### Windows 11
@@ -136,7 +178,7 @@ You need [Rust](https://rustup.rs) with the `x86_64-pc-windows-gnu` toolchain, [
 powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 ```
 
-The script downloads the ad blocker, checks its fingerprint, and puts everything in `dist`. Drift keeps its data in `%LOCALAPPDATA%\Drift`.
+The script downloads the ad blocker, checks its fingerprint, and puts everything in `dist`. Add `-Fortress` for Drift Fortress, which goes to `dist-fortress`. Drift keeps its data in `%LOCALAPPDATA%\Drift`.
 
 </details>
 
@@ -151,7 +193,7 @@ scripts/build-linux.sh
 sudo apt install ./dist/Drift-3.0.0-linux-amd64.deb
 ```
 
-On other systems, use the `.tar.gz` in `dist`: unpack it and run `bin/drift`. Drift keeps its data in `~/.local/share/drift`.
+For Drift Fortress, run `scripts/build-linux.sh fortress`. On other systems, use the `.tar.gz` in `dist`: unpack it and run `bin/drift`. Drift keeps its data in `~/.local/share/drift`.
 
 </details>
 

@@ -88,7 +88,7 @@ pub fn to_url(text: &str) -> Option<String> {
 
 /// The window title. The real host always comes first, because pages choose their own titles.
 pub fn window_title(url: &str, title: &str) -> String {
-    let Some((scheme, host)) = split(url) else { return "Drift".into() };
+    let Some((scheme, host)) = split(url) else { return crate::fortress::NAME.into() };
     let mut name = if host.is_empty() { format!("{scheme}:") } else { host };
     if scheme == "http" && !is_loopback(&name) {
         name = format!("Not secure: {name}");
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(window_title("http://localhost:1/", ""), "localhost");
         assert_eq!(window_title("http://127.evil.com/", ""), "Not secure: 127.evil.com");
         assert_eq!(window_title("about:blank", "bank.com"), "about: - bank.com");
-        assert_eq!(window_title("", ""), "Drift");
+        assert_eq!(window_title("", ""), crate::fortress::NAME);
     }
 
     #[test]

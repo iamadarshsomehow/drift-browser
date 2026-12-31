@@ -1,7 +1,7 @@
 //! Settings: typed access, defaults, and checks on every value that comes in.
 
 use crate::{
-    address,
+    address, fortress,
     store::{self, Saver},
 };
 use serde_json::{json, Map, Value};
@@ -118,6 +118,10 @@ fn entry(key: &str) -> Option<&'static (&'static str, Kind, &'static str)> {
 }
 
 fn default(key: &str) -> Value {
+    // The one search engine here that works without scripts, and keeps no record of who asked.
+    if fortress::ON && key == "search.engine" {
+        return json!("duckduckgo");
+    }
     entry(key).and_then(|e| serde_json::from_str(e.2).ok()).unwrap_or(Value::Null)
 }
 
@@ -146,6 +150,9 @@ impl Prefs {
     }
 
     pub fn get(&self, key: &str) -> Value {
+        if let Some(v) = fortress::fixed(key) {
+            return serde_json::from_str(v).unwrap_or(Value::Null);
+        }
         match self.changed.get(key) {
             Some(v) => v.clone(),
             None if key == "downloads" => json!(self.downloads),
@@ -171,6 +178,9 @@ impl Prefs {
 
     /// Whether anything changed. None: no such setting, or not a value it can have.
     pub fn set(&mut self, key: &str, value: Value) -> Option<bool> {
+        if fortress::fixed(key).is_some() {
+            return Some(false);
+        }
         let value = check(&entry(key)?.1, value)?;
         if self.get(key) == value {
             return Some(false);
@@ -195,7 +205,7 @@ impl Prefs {
 
     pub fn message(&self) -> Value {
         let values: Map<String, Value> = TABLE.iter().map(|e| (e.0.into(), self.get(e.0))).collect();
-        json!({"type": "prefs", "values": values, "implemented": IMPLEMENTED.iter().filter(|id| !ABSENT.contains(id)).collect::<Vec<_>>()})
+        json!({"type": "prefs", "values": values, "implemented": IMPLEMENTED.iter().filter(|id| !ABSENT.contains(id) && fortress::fixed(id).is_none()).collect::<Vec<_>>()})
     }
 
     /// Minutes a tab is left alone before it sleeps. None: never.
@@ -261,6 +271,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "fortress", ignore = "Fortress keeps some of these as they are")]
     fn saved_and_read_back() {
         let (mut p, dir) = prefs("save", r#"{"look":"pink","tabs.lazy":true,"stranger":1,"shortcuts":{"view.look":"Ctrl+G"}}"#);
         assert_eq!((p.text("look"), p.on("tabs.lazy")), ("system".into(), true));

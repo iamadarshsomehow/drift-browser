@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <radialGradient id="night" cx="512" cy="440" r="720" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#101A33"/><stop offset="1" stop-color="#03050B"/></radialGradient>
+    <linearGradient id="steel" x1="250" y1="170" x2="780" y2="880" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#0D3547"/><stop offset=".5" stop-color="#0E2352"/><stop offset="1" stop-color="#1B1547"/></linearGradient>
+    <linearGradient id="rim" x1="210" y1="150" x2="814" y2="880" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#22B8AC"/><stop offset=".5" stop-color="#1C5FC4"/><stop offset="1" stop-color="#4B35C2"/></linearGradient>
+    <linearGradient id="water" x1="300" y1="380" x2="730" y2="690" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5FE3DA"/><stop offset="1" stop-color="#5E8BF5"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#night)"/>
+  <path d="M512,150 Q650,250 814,262 V520 Q814,760 512,880 Q210,760 210,520 V262 Q374,250 512,150 Z" fill="url(#steel)" stroke="url(#rim)" stroke-width="26" stroke-linejoin="round"/>
+  <path d="M512,150 Q374,250 210,262 V520 Q210,760 512,880 Z" fill="#FFF" opacity=".045"/>
+  <g fill="none" stroke="url(#water)" stroke-width="54" stroke-linecap="round">
+    <path d="M392,392 Q472,316 552,392 Q632,468 712,392" opacity=".55"/>
+    <path d="M312,512 Q412,418 512,512 Q612,606 712,512"/>
+    <path d="M332,632 Q412,556 492,632 Q572,708 652,632" opacity=".75"/>
+  </g>
+</svg>

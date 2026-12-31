@@ -24,13 +24,15 @@ class SettingsPanel(private val host: MainActivity) {
         val all = JSONObject(host.assets.open("settings.json").bufferedReader().use { it.readText() })
         fun rows(part: String) = all.getJSONArray(part).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
         groups = rows("groups").map { it.getString("id") to it.getString("title") }
-        items = rows("items").map { Item(it.getString("id"), it.getString("group"), it.getString("title"), it.optString("detail"), it.optString("more")) }.filter(::works)
+        items = rows("items").map { Item(it.getString("id"), it.getString("group"), it.getString("title"), it.optString("detail"), it.optString("more")) }.filter { Fortress.fixed(it.id) == null && works(it) }
     }
 
     /** Never show one that does nothing on this phone. */
     private fun works(i: Item) = when (i.id) {
         "privacy.gpc", "privacy.clickIDs" -> Page.SCRIPTS
         "float.own" -> host.canFloat
+        // What a site may use is not asked in Fortress: nothing.
+        "privacy.forget" -> !Fortress.ON
         else -> i.id in Prefs.CONTROLS
     }
 
@@ -86,7 +88,7 @@ class SettingsPanel(private val host: MainActivity) {
     }
 
     private fun detail(i: Item) = when {
-        i.id == "updates.version" -> "Drift ${BuildConfig.VERSION_NAME}, with WebView ${android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: "missing"}"
+        i.id == "updates.version" -> "${Fortress.NAME} ${BuildConfig.VERSION_NAME}, with WebView ${android.webkit.WebView.getCurrentWebViewPackage()?.versionName ?: "missing"}"
         i.id == "search.suggest" && Address.suggestEngine(prefs.text("search.engine"), prefs.text("search.customSuggest")) == null -> "Your own search engine has no suggestions address, so nothing is sent"
         else -> i.detail
     }

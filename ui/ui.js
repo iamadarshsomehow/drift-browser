@@ -59,6 +59,7 @@ door("helm", "forward", "E72A", "Forward", () => post("forward"), "tabs.forward"
 door("helm", "reload", "E72C", "Reload", () => post("reload"), "view.reload");
 door("helm", "search", "E721", "Search or enter address", () => post("field-open", { mode: "address" }), "file.openAddress").classList.add("far");
 door("foot", "blocking", "EA18", "Block ads and trackers", () => post("toggle-blocking"), "view.blocking");
+door("foot", "scripts", "E943", "Scripts on this site", () => post("run", { id: "view.scripts" }), "view.scripts");
 door("foot", "float", "EE49", "Float video", () => post("float"), "view.float");
 door("foot", "read", "E736", "Reading mode", () => post("read"), "view.reader");
 door("foot", "hide", "ED1A", "Hide something on this site", () => post("hide"), "view.hide");
@@ -778,10 +779,13 @@ function draw() {
   doors.fold.label = state.fold === "open" ? "Hide sidebar" : "Show sidebar";
   label("fold", doors.fold.label);
   for (const name in doors) doors[name].node.hidden = !!state.platform?.missing?.includes(name);
-  for (const name of ["float", "read", "hide"]) doors[name].node.disabled = !!(state.blank || state.settings);
+  for (const name of ["float", "read", "hide", "scripts"]) doors[name].node.disabled = !!(state.blank || state.settings);
   doors.blocking.label = `Block ads and trackers: ${state.blocking ? "on" : "off"}`;
   label("blocking", doors.blocking.label);
   doors.blocking.node.setAttribute("aria-pressed", !!state.blocking);
+  doors.scripts.label = `Scripts on this site: ${state.scripts ? "allowed" : "blocked"}`;
+  label("scripts", doors.scripts.label);
+  doors.scripts.node.setAttribute("aria-pressed", !!state.scripts);
   doors.settings.node.setAttribute("aria-pressed", !!state.settings);
   doors.beside.node.disabled = !!(state.blank || state.settings);
   drawTabs();

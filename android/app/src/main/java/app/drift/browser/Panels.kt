@@ -199,9 +199,10 @@ class MenuPanel(private val host: MainActivity) {
         quick.setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(8))
         box.addView(quick)
 
+        if (Fortress.ON && web) add(if (Fortress.trusts(Address.host(tab.url))) "Block scripts on this site" else "Allow scripts on this site") { host.turnScripts() }
         add("New tab") { host.newTab() }
         add("New private tab", Drift.canHide) { host.newTab(true) }
-        add("Close all private tabs", host.tabs.all.any { it.secret }) { host.closeSecrets() }
+        add("Close all private tabs", !Fortress.ON && host.tabs.all.any { it.secret }) { host.closeSecrets() }
         add("Reopen closed tab", host.tabs.closed.isNotEmpty()) { host.reopen() }
         add(if (tab.pinned) "Unpin this site" else "Pin this site", web && !tab.secret || tab.pinned) { host.pin(tab) }
         rule()
@@ -229,6 +230,7 @@ class MenuPanel(private val host: MainActivity) {
         add("History") { AddressPanel(host, "history").show() }
         add("Downloads") { host.showDownloads() }
         add("Settings") { SettingsPanel(host).show() }
+        add("Close and forget everything", Fortress.ON) { host.finishAndRemoveTask() }
 
         val sheet = ScrollView(host).apply { background = ui.round(ui.p.ground, 18); clipToOutline = true; addView(box); setPadding(0, 0, 0, ui.dp(10)); isClickable = true }
         val shade = FrameLayout(host).apply {

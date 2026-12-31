@@ -123,7 +123,7 @@ impl App {
     fn still_key(&self) -> u64 {
         let place = |id: &Value| self.tabs.iter().position(|t| id == t.id);
         let mut state = self.state();
-        state["platform"] = json!(env!("CARGO_PKG_VERSION"));
+        state["platform"] = json!(env!("DRIFT_VERSION"));
         state["active"] = json!(place(&state["active"]));
         state["tiles"] = Value::Null;
         for t in state["tabs"].as_array_mut().into_iter().flatten() {
@@ -141,7 +141,7 @@ impl App {
 
     /// Nothing on screen or in memory needs the engine.
     fn idle(&self) -> bool {
-        self.tabs.iter().all(|t| t.view == 0 && t.target.is_none() && !t.private)
+        self.tabs.iter().all(|t| t.view == 0 && t.target.is_none() && (!t.private || fortress::ON && t.blank()))
             && self.visible().iter().all(|id| self.tab(*id).is_some_and(Tab::blank))
             && self.group(self.active).is_none()
             && self.parked.is_empty()

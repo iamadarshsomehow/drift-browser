@@ -80,6 +80,7 @@ pub struct State {
     can_back: bool,
     can_forward: bool,
     blocking: bool,
+    scripts: bool,
     fold: String,
     side: f64,
     fullscreen: bool,

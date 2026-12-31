@@ -48,6 +48,7 @@ pub const COMMANDS: &[Command] = &[
     c("view.hide", "Hide something on this site", "View", &["Ctrl+Shift+H"]),
     c("view.hidden", "Bring back everything hidden on this site", "View", &["Ctrl+Shift+U"]),
     c("view.blocking", "Turn ad blocking on or off", "View", &["Ctrl+Shift+B"]),
+    c("view.scripts", "Allow or block this site's scripts", "View", &["Alt+S"]),
     c("view.look", "Switch between light and dark", "View", &[]),
     c("view.zoomIn", "Zoom in", "View", &["Ctrl++"]),
     c("view.zoomOut", "Zoom out", "View", &["Ctrl+-"]),
@@ -101,7 +102,7 @@ pub const COMMANDS: &[Command] = &[
 const ABSENT: &[&str] = if cfg!(target_os = "linux") { &["view.float"] } else { &[] };
 
 fn commands() -> impl Iterator<Item = &'static Command> {
-    COMMANDS.iter().filter(|c| !ABSENT.contains(&c.id))
+    COMMANDS.iter().filter(|c| !ABSENT.contains(&c.id) && (c.id != "view.scripts" || crate::fortress::ON) && !(crate::fortress::ON && matches!(c.id, "file.newPrivate" | "view.blocking" | "view.inspector")))
 }
 
 impl Combo {

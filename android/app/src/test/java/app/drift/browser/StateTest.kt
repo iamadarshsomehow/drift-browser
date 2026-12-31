@@ -3,6 +3,8 @@ package app.drift.browser
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -26,6 +28,7 @@ class StateTest {
     }
 
     @Test fun savedAndReadBack() {
+        assumeFalse(Fortress.ON)
         File(temp.root, "settings.json").writeText("""{"look":"pink","start.fresh":true,"stranger":1}""")
         val disk = Disk(temp.root)
         val p = Prefs(disk)
@@ -85,6 +88,7 @@ class StateTest {
     private fun Tabs.row() = all.joinToString(" ") { it.url.removePrefix("https://").removeSuffix(".com") }
 
     @Test fun tabsKeepTheirPlaces() {
+        assumeFalse(Fortress.ON)
         val t = Tabs()
         val a = t.open("https://a.com"); t.open("https://b.com"); t.activate(a.id, 1)
         t.open("https://c.com", "next"); t.open("https://d.com", "top")
@@ -96,6 +100,7 @@ class StateTest {
     }
 
     @Test fun closingGoesToTheRightTab() {
+        assumeFalse(Fortress.ON)
         val t = Tabs()
         val a = t.open("https://a.com", now = 1); val b = t.open("https://b.com", now = 2); val c = t.open("https://c.com", now = 3)
         t.activate(a.id, 4); t.activate(c.id, 5); t.activate(b.id, 6)
@@ -111,6 +116,7 @@ class StateTest {
     }
 
     @Test fun aPinIsPutAwayNotClosed() {
+        assumeFalse(Fortress.ON)
         val t = Tabs()
         val a = t.open("https://a.com"); t.setPinned(a.id, true)
         a.url = "https://a.com/deep"
@@ -119,6 +125,7 @@ class StateTest {
     }
 
     @Test fun tabsComeBack() {
+        assumeFalse(Fortress.ON)
         val t = Tabs()
         t.open("https://a.com"); val b = t.open("https://b.com"); t.open("about:blank")
         t.setPinned(b.id, true); t.activate(b.id, 5)
@@ -130,6 +137,7 @@ class StateTest {
     }
 
     @Test fun oldTabsClose() {
+        assumeFalse(Fortress.ON)
         val t = Tabs(); val hour = 3_600_000L
         t.open("https://a.com"); val p = t.open("https://p.com"); t.setPinned(p.id, true)
         t.open("https://new.com", now = 20 * hour); t.open("https://front.com", now = 20 * hour)
@@ -141,6 +149,7 @@ class StateTest {
     }
 
     @Test fun twoTabsShareTheScreen() {
+        assumeFalse(Fortress.ON)
         val t = Tabs()
         val a = t.open("https://a.com"); val b = t.open("https://b.com"); val c = t.open("https://c.com")
         assertFalse(t.split(c.id, c.id) || t.split(c.id, 99))
@@ -156,7 +165,16 @@ class StateTest {
         assertNull(Tabs.fromJson("""{"tabs":[{"url":"https://a.com"}],"active":0,"pair":[0,7]}""").pair)
     }
 
+    @Test fun fortressKeepsNoTabs() {
+        assumeTrue(Fortress.ON)
+        val t = Tabs(); t.open("https://a.com"); t.open("https://b.com")
+        assertFalse("https" in t.toJson())
+        t.close(t.all.last().id, false)
+        assertEquals(0, t.closed.size)
+    }
+
     @Test fun privateTabsAreNotWrittenDown() {
+        assumeFalse(Fortress.ON)
         val t = Tabs()
         t.open("https://a.com", now = 1); val s = t.add("end", "https://secret.com", "Secret", 2, true); t.activate(s.id, 2)
         t.split(s.id, t.all.first().id); t.setPinned(s.id, true)

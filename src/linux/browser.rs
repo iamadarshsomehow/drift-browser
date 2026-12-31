@@ -13,7 +13,7 @@ use super::{
     },
 };
 use crate::{
-    address,
+    address, fortress,
     keys::{Combo, Shortcuts},
     prefs::Prefs,
     scripts,
@@ -162,6 +162,12 @@ struct Tab {
     upgrade: Option<Upgrade>,
     /// The workspace it is in, 1 to 9. The tabs of one lie together in the row, in the order of the workspaces.
     space: u8,
+    /// Its page was stopped only to be asked for again, by `wrong_rule`.
+    again: bool,
+    /// The address an empty page takes first, before the site there may run scripts: see `wrong_rule`.
+    clearing: Option<String>,
+    /// Where a step back or forward leads, so that it can be asked for again as one.
+    step: Option<webkit::BackForwardListItem>,
     /// Nothing of it is written down.
     private: bool,
     audible: bool,
@@ -237,6 +243,8 @@ pub struct App {
     blocker_done: bool,
     /// Hosts that turned out to have no https, until Drift closes.
     http_only: HashSet<String>,
+    /// Sites that may run scripts in Drift Fortress, until it closes. Never written down.
+    trusted: HashSet<String>,
     /// What sites were allowed or refused, until Drift closes.
     allowed: HashMap<(String, &'static str), bool>,
 
@@ -336,7 +344,7 @@ impl App {
             if now(|a| a.pointed(did, down, alt, at.x() as f64, at.y() as f64)).unwrap_or(false) { glib::Propagation::Stop } else { glib::Propagation::Proceed }
         });
         layers.add_controller(pointer);
-        let window = gtk::ApplicationWindow::builder().application(app).title("Drift").icon_name(super::NAME).child(&layers).build();
+        let window = gtk::ApplicationWindow::builder().application(app).title(fortress::NAME).icon_name(super::NAME).child(&layers).build();
         window.set_size_request(420, 320);
 
         Self {
@@ -372,6 +380,7 @@ impl App {
             blocker_asked: false,
             blocker_done: false,
             http_only: HashSet::new(),
+            trusted: HashSet::new(),
             allowed: HashMap::new(),
             folded: false,
             settings: false,
@@ -627,6 +636,7 @@ impl App {
             return network.clone();
         }
         let network = webkit::NetworkSession::new_ephemeral();
+        network.set_persistent_credential_storage_enabled(!fortress::ON);
         if let Some(data) = network.website_data_manager() {
             data.set_favicons_enabled(true);
         }
@@ -731,7 +741,7 @@ impl App {
     fn add_tab(&mut self, url: &str, at: usize) -> u32 {
         self.ids += 1;
         let icon = self.store.icon(&address::host(url));
-        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), space: self.space, ..Default::default() });
+        self.tabs.insert(at, Tab { id: self.ids, url: url.into(), icon, seen: store::now(), space: self.space, private: fortress::ON, ..Default::default() });
         self.dirty = true;
         self.ids
     }
@@ -752,7 +762,7 @@ impl App {
 
     fn new_tab(&mut self) {
         let from = self.active;
-        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && !t.private && self.group(t.id).is_none()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
+        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && t.private == fortress::ON && self.group(t.id).is_none()).map(|t| t.id).filter(|_| !self.prefs.on("tabs.newEveryTime"));
         let id = blank.unwrap_or_else(|| {
             let at = self.place(None);
             let id = self.add_tab("", at);
@@ -771,7 +781,7 @@ impl App {
     pub fn open_from_outside(&mut self, text: &str) {
         let Some(url) = Some(text.to_string()).filter(|t| address::is_web(t)).or_else(|| address::to_url(text)) else { return };
         let from = self.active;
-        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && !t.private).map(|t| t.id);
+        let blank = self.tabs.iter().find(|t| t.blank() && t.space == self.space && t.private == fortress::ON).map(|t| t.id);
         let id = blank.unwrap_or_else(|| {
             let at = self.place(None);
             let id = self.add_tab("", at);
@@ -936,7 +946,7 @@ impl App {
             return close_window();
         }
         self.present();
-        self.ask(Question::Quit, "Quit Drift?", if busy { "A file is still downloading, and would stop." } else { "Your tabs come back next time." }, "Quit");
+        self.ask(Question::Quit, if fortress::ON { "Quit and forget everything?" } else { "Quit Drift?" }, if busy { "A file is still downloading, and would stop." } else if fortress::ON { "Your tabs, cookies and history are gone after this." } else { "Your tabs come back next time." }, "Quit");
     }
 
     fn ask(&mut self, about: Question, title: &str, detail: &str, yes: &str) {
@@ -1185,6 +1195,9 @@ impl App {
         s.set_enable_media_stream(true);
         // So that Drift hears of them all, and can say when it refused one.
         s.set_javascript_can_open_windows_automatically(true);
+        if fortress::ON {
+            harden(&s);
+        }
         let builder = webkit::WebView::builder().user_content_manager(&content).settings(&s).hexpand(true).vexpand(true);
         let view = match opener {
             Some(opener) => builder.related_view(opener).build(),
@@ -1222,10 +1235,17 @@ impl App {
             t.upgrade = Some(Upgrade { url: url.clone(), since: Instant::now() });
             url = format!("https{}", &url[4..]);
             after(5100, move |a| {
-                if a.tab(id).is_some_and(|t| t.upgrade.as_ref().is_some_and(|u| u.since.elapsed().as_secs() >= 5)) {
+                if !fortress::ON && a.tab(id).is_some_and(|t| t.upgrade.as_ref().is_some_and(|u| u.since.elapsed().as_secs() >= 5)) {
                     a.without_https(id);
                 }
             });
+        }
+        if fortress::ON && address::split(&url).is_some_and(|s| s.0 == "http") && !address::is_loopback(&host) {
+            t.excuse = true;
+            if let Some(v) = &t.view {
+                v.load_alternate_html(&excuse(&url, &fortress::no_https(&host)), &url, None);
+            }
+            return;
         }
         (t.pending, t.sent) = (Some(url.clone()), true);
         let request = webkit::URIRequest::new(&url);
@@ -1245,7 +1265,15 @@ impl App {
                 }
             });
         });
-        view.connect_decide_policy(move |_, decision, kind| now(|a| a.decide(id, decision, kind)).unwrap_or(false));
+        view.connect_decide_policy(move |_, decision, kind| {
+            now(|a| a.decide(id, decision, kind)).unwrap_or_else(|| {
+                // Nobody to ask: Fortress would rather not.
+                if fortress::ON {
+                    decision.ignore();
+                }
+                fortress::ON
+            })
+        });
         view.connect_load_changed(move |view, event| {
             let url = text(view.uri());
             later(move |a| match event {
@@ -1255,7 +1283,15 @@ impl App {
                 _ => {}
             });
         });
-        view.connect_load_failed(move |_, _, url, error| {
+        view.connect_load_failed(move |view, _, url, error| {
+            if fortress::ON {
+                // The page that stays goes by its own rule again, unless this was only `wrong_rule`.
+                let host = address::host(&text(view.uri()));
+                let may = now(|a| if a.tabs.iter_mut().find(|t| t.id == id).is_some_and(|t| std::mem::take(&mut t.again)) { None } else { Some(a.trusts(&host)) });
+                if let Some(may) = may.unwrap_or(Some(false)) {
+                    _ = WebViewExt::settings(view).map(|s| s.set_enable_javascript_markup(may));
+                }
+            }
             let (url, why) = (url.to_string(), error.message().to_string());
             let stopped = error.matches(webkit::NetworkError::Cancelled) || error.matches(webkit::PolicyError::FrameLoadInterruptedByPolicyChange);
             later(move |a| a.load_failed(id, number, url, if stopped { None } else { Some(why) }));
@@ -1339,14 +1375,32 @@ impl App {
                 decision.download();
                 return true;
             }
+            if fortress::ON && d.is_main_frame_main_resource() {
+                return self.wrong_rule(id, decision, &text(response.uri()), d.request().map(|r| text(r.http_method())).unwrap_or_default());
+            }
             return false;
         }
         let Some(action) = decision.downcast_ref::<webkit::NavigationPolicyDecision>().and_then(|d| d.navigation_action()) else { return false };
         let Some(request) = action.request() else { return false };
         let url = text(request.uri());
         let scheme = address::split(&url).map(|s| s.0).unwrap_or_default();
+        if fortress::ON {
+            let step = (action.navigation_type() == webkit::NavigationType::BackForward).then(|| {
+                let list = self.tab(id)?.view.as_ref()?.back_forward_list()?;
+                // The engine counts itself there as soon as it sets off.
+                list.current_item().into_iter().chain(list.back_list()).chain(list.forward_list()).find(|i| text(i.uri()) == url)
+            });
+            if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                t.step = step.flatten();
+            }
+        }
         let clicked = action.is_user_gesture() && self.press.is_some_and(|p| p.elapsed().as_secs() < 3);
         match scheme.as_str() {
+            "http" if fortress::ON && !address::is_loopback(&address::host(&url)) => {
+                decision.ignore();
+                later(move |a| if clicked && id == a.active { a.open(id, &format!("https{}", &url[4..])) } else { a.toast(&fortress::no_https(&address::host(&url))) });
+                return true;
+            }
             "http" | "https" => {}
             "about" | "data" | "blob" => return false,
             // Never handed to other apps: they reach files, scripts or the engine itself.
@@ -1433,6 +1487,16 @@ impl App {
     /// The new page is there: from here on the tab bears its address and its name, and no other.
     fn content(&mut self, id: u32, number: u32, url: String) {
         let Some(t) = self.seen_in(id, number) else { return };
+        if t.clearing.take().is_some_and(|c| c == url) {
+            _ = t.view.as_ref().and_then(WebViewExt::settings).map(|s| s.set_enable_javascript_markup(true));
+            // The empty page took a place among those to go back to. The real one takes that same place.
+            let place = t.view.as_ref().and_then(|v| t.step.take().or_else(|| v.back_forward_list()?.current_item()));
+            match (place, &t.view) {
+                (Some(item), Some(view)) => view.go_to_back_forward_list_item(&item),
+                _ => self.open(id, &url),
+            }
+            return;
+        }
         // An address the engine won't go to, like one with a mail server's port, turns into an empty page.
         if std::mem::take(&mut t.sent) && url == "about:blank" {
             let asked = t.pending.clone().unwrap_or_default();
@@ -1488,6 +1552,7 @@ impl App {
             }
             return;
         };
+        let why = if fortress::ON && t.upgrade.take().is_some() { format!("{} ({why})", fortress::no_https(&address::host(&url))) } else { why };
         if t.upgrade.is_some() {
             return self.without_https(id);
         }
@@ -1583,7 +1648,72 @@ impl App {
 
     // ---------- What pages may use ----------
 
+    /// Stops a page that came while the view was set for one with, or without, scripts, and asks for it again. Each site has a process of
+    /// its own, which goes by what was set when it was started, so changing it now would come too late for this one.
+    ///
+    /// The switch is the view's, not the page's. If it were turned on for a page to come, the one still there could run its scripts until
+    /// then. So an empty page takes the place first: `content` goes on from there.
+    fn wrong_rule(&mut self, id: u32, decision: &webkit::PolicyDecision, url: &str, method: String) -> bool {
+        let may = self.trusts(&address::host(url));
+        let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) else { return false };
+        let Some(view) = t.view.clone() else { return false };
+        if t.clearing.as_deref() == Some(url) {
+            return false;
+        }
+        let Some(s) = WebViewExt::settings(&view).filter(|s| s.enables_javascript_markup() != may) else { return false };
+        // What a form sent can't be asked for twice, so its answer comes without scripts, and the page after it has them.
+        if may && method == "POST" {
+            return false;
+        }
+        if !may {
+            s.set_enable_javascript_markup(false);
+        }
+        t.again = true;
+        decision.ignore();
+        let url = url.to_string();
+        later(move |a| {
+            if method == "POST" {
+                a.toast("That page needs its form sent again");
+                a.stayed(id);
+            } else if let Some(t) = a.tabs.iter_mut().find(|t| t.id == id && t.view.as_ref() == Some(&view)) {
+                if !may {
+                    match t.step.take() {
+                        Some(item) => view.go_to_back_forward_list_item(&item),
+                        None => a.open(id, &url),
+                    }
+                    return;
+                }
+                t.clearing = Some(url.clone());
+                view.load_alternate_html("", &url, None);
+            }
+        });
+        true
+    }
+
+    fn trusts(&self, host: &str) -> bool {
+        !fortress::ON || self.trusted.contains(fortress::site(host))
+    }
+
+    /// Lets the site in front run its scripts, or stops it from now on.
+    fn turn_scripts(&mut self) {
+        let host = self.active().host();
+        if !fortress::ON || host.is_empty() {
+            return;
+        }
+        let site = fortress::site(&host).to_string();
+        let on = !self.trusts(&host);
+        if on { _ = self.trusted.insert(site.clone()) } else { _ = self.trusted.remove(&site) }
+        self.dirty = true;
+        self.toast(&if on { format!("{site} may run scripts until you close Drift Fortress") } else { format!("Scripts are blocked on {site}") });
+        for t in self.tabs.iter().filter(|t| t.painted && fortress::site(&t.host()) == site) {
+            _ = t.view.as_ref().map(|v| v.reload());
+        }
+    }
+
     fn permission(&mut self, id: u32, request: webkit::PermissionRequest) {
+        if fortress::ON {
+            return request.deny();
+        }
         let what = if let Some(r) = request.downcast_ref::<webkit::UserMediaPermissionRequest>() {
             if r.is_for_video_device() { if r.is_for_audio_device() { "your camera and microphone" } else { "your camera" } } else { "your microphone" }
         } else if request.is::<webkit::GeolocationPermissionRequest>() {
@@ -1622,7 +1752,7 @@ impl App {
         }
         file.connect_decide_destination(|file, name| {
             let (file, name) = (file.clone(), safe_name(name));
-            later(move |a| a.put_file(file, &name));
+            later(move |a| a.put_file(file, &name, false));
             true
         });
         let failed = Rc::new(Cell::new(false));
@@ -1646,11 +1776,17 @@ impl App {
         });
     }
 
-    fn put_file(&self, file: webkit::Download, name: &str) {
+    fn put_file(&self, file: webkit::Download, name: &str, sure: bool) {
         let folder = PathBuf::from(self.prefs.text("downloads"));
         _ = std::fs::create_dir_all(&folder);
         if !self.prefs.on("downloads.ask") {
             return file.set_destination(&free_path(&folder, name).to_string_lossy());
+        }
+        if fortress::ON && fortress::risky(name) && !sure {
+            let detail = format!("{name} can run on this computer when it is opened, and could do harm. Nobody has checked it.");
+            let ask = gtk::AlertDialog::builder().modal(true).message("Save a file that can run?").detail(detail).buttons(["Don't save", "Save anyway"]).cancel_button(0).default_button(0).build();
+            let name = name.to_string();
+            return ask.choose(Some(&self.window), gio::Cancellable::NONE, move |said| if said == Ok(1) { later(move |a| a.put_file(file, &name, true)) } else { file.cancel() });
         }
         let dialog = gtk::FileDialog::builder().title("Save file").initial_name(name).initial_folder(&gio::File::for_path(&folder)).build();
         dialog.save(Some(&self.window), gio::Cancellable::NONE, move |to| match to.ok().and_then(|f| f.path()) {
@@ -1682,6 +1818,9 @@ impl App {
         use webkit::{UserContentInjectedFrames::AllFrames, UserScriptInjectionTime::Start};
         content.remove_all_scripts();
         content.remove_all_style_sheets();
+        if fortress::ON {
+            content.add_script(&webkit::UserScript::new(&fortress::shield(), AllFrames, Start, &[], &[]));
+        }
         if self.prefs.on("privacy.gpc") {
             content.add_script(&webkit::UserScript::new(scripts::PRIVACY_SIGNAL, AllFrames, Start, &[], &[]));
         }
@@ -2203,6 +2342,10 @@ impl App {
                 self.set("shield", json!(!self.prefs.on("shield")));
                 self.focus_now();
             }
+            "view.scripts" => {
+                self.turn_scripts();
+                self.focus_now();
+            }
             "view.look" => self.set("look", json!(if self.dark() { "light" } else { "dark" })),
             "view.zoomIn" => self.zoom_by(1.1),
             "view.zoomOut" => self.zoom_by(1.0 / 1.1),
@@ -2615,7 +2758,7 @@ impl App {
         self.dirty = false;
         self.sent = Instant::now();
         let t = self.active();
-        let title = format!("{}{}", address::window_title(&t.url, &t.title), if t.private { " (private)" } else { "" });
+        let title = format!("{}{}", address::window_title(&t.url, &t.title), if fortress::ON && !t.blank() { " \u{b7} Fortress" } else if t.private && !fortress::ON { " (private)" } else { "" });
         if title != self.title {
             self.window.set_title(Some(&title));
             self.title = title;
@@ -2631,18 +2774,18 @@ impl App {
             .tabs
             .iter()
             .filter(|t| t.space == self.space)
-            .map(|t| json!({"id": t.id, "private": t.private, "audible": t.audible, "muted": t.muted, "tiled": self.group(t.id).map(|g| g.pages()[0]), "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.view.is_some()}))
+            .map(|t| json!({"id": t.id, "private": t.private && !fortress::ON, "audible": t.audible, "muted": t.muted, "tiled": self.group(t.id).map(|g| g.pages()[0]), "title": t.title, "url": t.url, "host": t.host(), "icon": t.icon, "pinned": t.pinned, "loading": t.loading, "asleep": t.asleep, "loaded": t.view.is_some()}))
             .collect();
         use webkit::functions::{major_version, micro_version, minor_version};
         json!({
             "type": "state", "tabs": tabs, "active": self.active,
             "canBack": self.page().is_some_and(|p| p.can_go_back()), "canForward": self.page().is_some_and(|p| p.can_go_forward()),
             "blocking": self.prefs.on("shield") && (self.blocker.is_some() || !self.blocker_done),
-            "tiles": self.tiles_state(), "glide": !self.gliding.is_empty(), "space": self.space, "spaces": self.spaces().iter().map(|s| s.0).collect::<Vec<_>>(), "marked": self.store.bookmarked(&t.url), "private": t.private, "area": self.area,
+            "scripts": self.trusts(&t.host()), "tiles": self.tiles_state(), "glide": !self.gliding.is_empty(), "space": self.space, "spaces": self.spaces().iter().map(|s| s.0).collect::<Vec<_>>(), "marked": self.store.bookmarked(&t.url), "private": t.private && !fortress::ON, "area": self.area,
             "fold": self.fold(), "side": self.side_now(), "fullscreen": self.is_full(), "dark": self.dark(), "tint": format!("#{:06x}", self.frame()),
             "card": {"x": c.x, "y": c.y, "w": c.w, "h": c.h, "r": self.radius()},
             "blank": t.blank(), "settings": self.settings,
-            "platform": {"version": env!("CARGO_PKG_VERSION"), "system": "The system", "engineName": "WebKitGTK", "engine": format!("{}.{}.{}", major_version(), minor_version(), micro_version()), "missing": ["float"]}
+            "platform": {"name": fortress::NAME, "version": env!("DRIFT_VERSION"), "system": "The system", "engineName": "WebKitGTK", "engine": format!("{}.{}.{}", major_version(), minor_version(), micro_version()), "missing": ["float"]}
         })
     }
 
@@ -2771,6 +2914,27 @@ fn free_path(folder: &Path, name: &str) -> PathBuf {
 }
 
 /// What all pages share. A page that has grown past 120 MB gives back what it can do without, and past 200 MB more of it.
+/// What a page may do in Drift Fortress. Its scripts are turned on, if at all, as each page sets off.
+fn harden(s: &webkit::Settings) {
+    s.set_enable_javascript_markup(false);
+    s.set_enable_developer_extras(false);
+    // A page brought back from memory would go by the rule it left with.
+    s.set_enable_page_cache(false);
+    s.set_enable_webrtc(false);
+    s.set_enable_media_stream(false);
+    s.set_enable_webgl(false);
+    s.set_enable_hyperlink_auditing(false);
+    s.set_enable_encrypted_media(false);
+    s.set_javascript_can_access_clipboard(false);
+    let Some(all) = webkit::Settings::all_features() else { return };
+    for part in (0..all.length()).filter_map(|n| all.get(n)) {
+        let name = text(part.identifier());
+        if fortress::WITHOUT.contains(&name.as_str()) || fortress::WITH.contains(&name.as_str()) {
+            s.set_feature_enabled(&part, fortress::WITH.contains(&name.as_str()));
+        }
+    }
+}
+
 fn context() -> webkit::WebContext {
     thread_local!(static CONTEXT: webkit::WebContext = {
         let mut limits = webkit::MemoryPressureSettings::new();
@@ -2779,7 +2943,11 @@ fn context() -> webkit::WebContext {
         limits.set_strict_threshold(0.5);
         limits.set_conservative_threshold(0.3);
         limits.set_poll_interval(10.0);
-        webkit::WebContext::builder().memory_pressure_settings(&limits).build()
+        let context = webkit::WebContext::builder().memory_pressure_settings(&limits).build();
+        if fortress::ON {
+            context.set_preferred_languages(&["en-US"]);
+        }
+        context
     });
     CONTEXT.with(Clone::clone)
 }

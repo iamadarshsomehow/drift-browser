@@ -2,6 +2,7 @@
 //! Drift. What the systems share is here; each has a host of its own.
 
 mod address;
+mod fortress;
 mod keys;
 mod prefs;
 mod scripts;
