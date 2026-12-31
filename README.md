@@ -4,7 +4,7 @@
 
 **A small, quiet browser for Windows, Android and Linux, with tiles like Hyprland and almost no weight when idle.**
 
-<a href="../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip"><img src="docs/images/get-windows.svg" height="60" alt="Get Drift 3.0.0 for Windows"></a>
+<a href="../../releases/download/v3.0.2/Drift-3.0.2-windows-x64.zip"><img src="docs/images/get-windows.svg" height="60" alt="Get Drift 3.0.2 for Windows"></a>
 <a href="../../releases/download/v3.0.1/Drift-3.0.1-android.apk"><img src="docs/images/get-android.svg" height="60" alt="Get Drift 3.0.1 for Android"></a>
 <a href="../../releases/download/v3.0.0/Drift-3.0.0-linux-amd64.deb"><img src="docs/images/get-linux.svg" height="60" alt="Get Drift 3.0.0 for Linux, as a .deb"></a>
 
@@ -48,6 +48,33 @@ Chrome 159 and the newest Drift for each system, both starting fresh, in Decembe
 - **Where:** a Windows 11 PC (private working set, as in Task Manager), Android 14 in an emulator, and Ubuntu 24.04 on a virtual screen without a graphics card (both proportional set size).
 - **No page open** is Drift just opened; Chrome shows its new tab page. After you close your last page, Drift lets the engine go within about 12 seconds on Windows, where it then takes about 4 MB, and on Linux. On Android it stays loaded until the app is closed. The first start ever on Windows still needs the engine.
 - **Why the difference with websites:** Drift blocks ads from the start and Chrome doesn't, and on Windows pages you aren't looking at are asked to give memory back. The rest is the pages themselves, and the system's own web engine.
+
+</details>
+
+## Open before you blink
+
+On Windows, Drift's window is there **almost four times sooner than Chrome's**. And while you type your first address, Drift quietly gets the page ready, so it is on screen about a twentieth of a second after Enter.
+
+<div align="center"><img src="docs/images/speed.svg" width="820" alt="Time to open on Windows, shorter is better. The window: Chrome 0.65 seconds, Drift 0.17. Straight to a page: Chrome 0.93 seconds, Drift 0.82."></div>
+
+<details>
+<summary><b>How this was measured</b></summary>
+
+Chrome 159 and Drift 3.0.2 on the same Windows 11 laptop (Ryzen 7 7735HS, on battery) in December 2026, taking turns, with windows of the same size and profiles that had been used before. These are the middle values, with the fastest and slowest in brackets.
+
+| | Chrome | Drift | Tries each |
+|---|---|---|---|
+| **Window open** | 0.65 s (0.59 to 0.70) | 0.17 s (0.16 to 0.24) | 12 |
+| **Opened straight to a page** | 0.93 s (0.87 to 1.04) | 0.82 s (0.80 to 0.91) | 12 |
+| **First page after Enter** | 0.07 s (0.06 to 0.10) | 0.05 s (0.04 to 0.06) | 8 |
+| **Changing tabs** | 0.04 s (0.02 to 0.05) | 0.02 s (0.01 to 0.03) | 30 |
+| **Speedometer 3.1**, higher is better | 12.8 (12.6 and 13.0) | 11.8 (11.3 and 12.2) | 2 |
+
+- **Chrome wins Speedometer** by about 9%. It tests heavy web apps. Both browsers are built on the same kind of engine, so in everyday use they should feel alike, as they do when changing tabs.
+- **Window open** is the moment the window appears. Chrome's is still empty then; Drift's is drawn, and takes what you type.
+- **First page after Enter** is with the address typed at ten keys a second. Drift's engine starts at the first key. If you paste an address and press Enter at once, you wait for the engine, and the page takes about 0.6 s. Chrome's engine was already running, and it was told the address directly.
+- **The page** was a small one on the same PC, so the internet plays no part. How fast real websites load was not compared, because the antivirus on that laptop slowed Chrome's connections and not Drift's.
+- **Not measured:** the first start after turning on the PC, and Android and Linux.
 
 </details>
 
@@ -126,7 +153,7 @@ It was attacked from the side of a website, with over a hundred checks on Window
 ## Install
 
 ### Windows 11
-[Download the zip](../../releases/download/v3.0.0/Drift-3.0.0-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+[Download the zip](../../releases/download/v3.0.2/Drift-3.0.2-windows-x64.zip), unzip it, and open `drift.exe`. Nothing is installed. Windows may warn about an unknown publisher, because Drift is not signed with a paid certificate. It should work on Windows 10 with the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
 
 ### Android 10 or newer
 [Download the APK](../../releases/download/v3.0.1/Drift-3.0.1-android.apk) and open it. It goes over earlier versions and keeps your tabs. Android first asks you to allow apps from your browser, because Drift is not on the Play Store.
@@ -190,7 +217,7 @@ You need [Rust](https://rustup.rs), GTK 4.14 and WebKitGTK 6.0 (2.44 or newer). 
 ```sh
 sudo apt install libwebkitgtk-6.0-dev build-essential pkg-config dpkg-dev
 scripts/build-linux.sh
-sudo apt install ./dist/Drift-3.0.0-linux-amd64.deb
+sudo apt install ./dist/Drift-3.0.2-linux-amd64.deb
 ```
 
 For Drift Fortress, run `scripts/build-linux.sh fortress`. On other systems, use the `.tar.gz` in `dist`: unpack it and run `bin/drift`. Drift keeps its data in `~/.local/share/drift`.

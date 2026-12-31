@@ -53,6 +53,7 @@ const TIMER_GLIDE: usize = 8;
 const TIMER_SUGGEST: usize = 9;
 const TIMER_REST: usize = 10;
 const TIMER_WOKEN: usize = 11;
+const TIMER_BLOCKER_AGAIN: usize = 12;
 /// The name in the manifest scripts/build.ps1 writes.
 const BLOCKER: &str = "Drift block lists";
 const FRAME: Duration = Duration::from_millis(16);
@@ -238,6 +239,8 @@ pub struct App {
     blocker: Option<ICoreWebView2BrowserExtension>,
     /// Pages wait for the ad blocker, so the first one is covered too.
     blocker_done: bool,
+    /// It failed once and is tried again.
+    blocker_again: bool,
     /// Hosts that turned out to have no https, until Drift closes.
     http_only: HashSet<String>,
     /// Sites that may run scripts in Drift Fortress, until it closes. Never written down.
@@ -379,6 +382,7 @@ impl App {
             parked: vec![],
             blocker: None,
             blocker_done: false,
+            blocker_again: false,
             http_only: HashSet::new(),
             trusted: HashSet::new(),
             folded: false,
@@ -552,6 +556,9 @@ impl App {
         let waiting: Vec<u32> = self.tabs.iter().filter(|t| t.target.is_some()).map(|t| t.id).collect();
         for id in waiting {
             self.make_view(id);
+        }
+        if self.typing_at_rest() {
+            self.get_page_ready();
         }
     }
 
@@ -817,6 +824,7 @@ impl App {
         let on = self.prefs.on("shield");
         let right = flag(|p| unsafe { x.IsEnabled(p) }) == on;
         self.blocker = Some(x);
+        self.blocker_again = false;
         if !right {
             return self.enable_blocker(reload);
         }
@@ -847,6 +855,10 @@ impl App {
 
     fn blocker_failed(&mut self, e: Error) {
         self.log("ad blocking", e);
+        // On a busy PC the engine now and then refuses it at first.
+        if !std::mem::replace(&mut self.blocker_again, true) {
+            return self.timer(TIMER_BLOCKER_AGAIN, 400);
+        }
         self.toast("Ad blocking couldn't start");
         self.blocker_ready();
     }
@@ -2612,7 +2624,12 @@ impl App {
             Cmd::Reload => self.run("view.reload"),
             Cmd::FieldOpen { mode } => self.open_field(mode, false),
             Cmd::FieldClose => self.close_field(),
-            Cmd::Suggest { query, mode } => self.offer(query, mode),
+            Cmd::Suggest { query, mode } => {
+                if !query.is_empty() && mode == Mode::Address {
+                    self.get_page_ready();
+                }
+                self.offer(query, mode);
+            }
             Cmd::Go { text, shift } => self.go(self.meant(&text, shift.unwrap_or(false))),
             Cmd::GoUrl { url } => self.go(Some(url)),
             Cmd::Float => self.run("view.float"),
@@ -3335,6 +3352,12 @@ impl App {
                     TIMER_SUGGEST => self.ask_engine(),
                     TIMER_REST => self.consider_rest(),
                     TIMER_WOKEN => self.picture_gone(),
+                    TIMER_BLOCKER_AGAIN => {
+                        self.stop_timer(TIMER_BLOCKER_AGAIN);
+                        if self.ui.is_some() && self.blocker.is_none() {
+                            self.load_blocker();
+                        }
+                    }
                     _ => return None,
                 }
                 Some(LRESULT(0))

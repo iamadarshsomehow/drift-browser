@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 222" role="img" aria-label="Time to open on Windows, shorter is better. The window: Chrome 0.65 seconds, Drift 0.17. Straight to a page: Chrome 0.93 seconds, Drift 0.82.">
+<defs><linearGradient id="g"><stop stop-color="#2FE6D1"/><stop offset="1" stop-color="#2379F4"/></linearGradient></defs>
+<rect width="860" height="222" rx="22" fill="#0B1226"/>
+<g font-family="'Segoe UI Variable Display','Segoe UI',system-ui,-apple-system,Roboto,'Helvetica Neue',sans-serif" fill="#fff"><g font-size="14" fill="#C4CCE2"><rect x="670" y="33" width="14" height="14" rx="4" fill="#56628A"/><text x="691" y="45">Chrome</text><rect x="764" y="33" width="14" height="14" rx="4" fill="url(#g)"/><text x="785" y="45">Drift</text></g>
+<text x="34" y="48" font-size="22" font-weight="600">Time to open on Windows</text>
+<text x="34" y="101" font-size="17" fill="#D5DCEE">Open the window</text><rect x="244" y="74" width="335" height="14" rx="5" fill="#56628A"/><text x="589" y="86" font-size="14" fill="#C4CCE2">0.65 s</text><rect x="244" y="92" width="88" height="20" rx="7" fill="url(#g)"/><text x="343" y="108" font-size="17" font-weight="700">0.17 s</text>
+<text x="34" y="163" font-size="17" fill="#D5DCEE">Open straight to a page</text><rect x="244" y="136" width="480" height="14" rx="5" fill="#56628A"/><text x="734" y="148" font-size="14" fill="#C4CCE2">0.93 s</text><rect x="244" y="154" width="423" height="20" rx="7" fill="url(#g)"/><text x="678" y="170" font-size="17" font-weight="700">0.82 s</text>
+</g></svg>

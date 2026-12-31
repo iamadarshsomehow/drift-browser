@@ -84,4 +84,23 @@ def rest_changes():
     else: print("NOTE  the click was not tried: someone is using the PC", flush=True)
     ok("nothing went wrong", not a.errors(), a.errors())
 
-run({f.__name__: f for f in (resting, rest_start, rest_changes)})
+def rest_early():
+    """Return pressed before the interface is there, and a page made ready that nobody asks for."""
+    a = Drift("rest-early", "")
+    ok("it rests", gone(a))
+    typed(a, L + "/onx\be?early\r")
+    ok("the page asked for is the one that was meant", until(lambda: count("/one?early") == 1, 10), hits[-3:])
+    ok("once", awake(a) and until(lambda: a.active()["title"] == "Page /one", 10) and count("/one?early") == 1 and len(a.tabs()) == 1, a.tabs())
+    ok("nothing typed is left behind", value(a) == "", value(a))
+    a.cmd("close", id=a.active()["id"])
+    ok("it rests again", until(lambda: a.state()["blank"]) and gone(a))
+    typed(a, "ab")
+    ok("typing brings it back", awake(a) and until(lambda: value(a) == "ab", 5), value(a))
+    ok("a page is made ready meanwhile", until(lambda: any(t["type"] == "page" and t["url"] == "about:blank" for t in a.targets()), 5), [t["url"][:30] for t in a.targets()])
+    a.ui.js("input.value='';input.dispatchEvent(new Event('input'));0")
+    ok("and goes with the engine when nothing comes of it", gone(a))
+    typed(a, "\r" + L + "/two\r")
+    ok("Return with nothing typed does no harm", awake(a) and until(lambda: a.active()["title"] == "Page /two", 10), a.active())
+    ok("nothing went wrong", not a.errors(), a.errors())
+
+run({f.__name__: f for f in (resting, rest_start, rest_changes, rest_early)})

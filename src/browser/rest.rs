@@ -179,6 +179,7 @@ impl App {
 
     /// Called every few seconds while the engine runs.
     pub(super) fn consider_rest(&mut self) {
+        self.drop_spare();
         if !self.may_rest() {
             return;
         }
@@ -279,6 +280,36 @@ impl App {
         self.timer(TIMER_WOKEN, 90);
     }
 
+    /// Someone types, so a page is about to be asked for. Its view is made beside the interface, not after it.
+    pub(super) fn get_page_ready(&mut self) {
+        if self.active().blank() && !self.active().private {
+            self.make_view(self.active);
+        }
+    }
+
+    pub(super) fn typing_at_rest(&self) -> bool {
+        !self.rest.typed.is_empty()
+    }
+
+    /// Enter was pressed before the interface was there to hear it. What it would do with these words needs no interface.
+    fn go_early(&mut self) {
+        let Some((line, _)) = self.rest.typed.split_once('\r') else { return };
+        let mut text = String::new();
+        for c in line.chars() {
+            if c == '\u{8}' { _ = text.pop() } else { text.push(c) }
+        }
+        self.rest.typed.clear();
+        self.go(self.meant(&text, false));
+    }
+
+    /// A page that was made ready and never asked for.
+    fn drop_spare(&mut self) {
+        let spare = |t: &Tab| t.blank() && t.view != 0 && t.target.is_none() && t.pending.is_none() && t.popup.is_none();
+        if self.used.elapsed().as_secs_f64() > PATIENCE {
+            self.tabs.iter_mut().filter(|t| spare(t)).for_each(|t| _ = unload(t));
+        }
+    }
+
     fn hand_over(&mut self) {
         let typed = std::mem::take(&mut self.rest.typed);
         if !typed.is_empty() {
@@ -324,7 +355,13 @@ impl App {
                 // Half of a character beyond the first 65536; the interface takes the next ones itself.
                 _ => return done,
             }
-            if self.ui_ready { self.hand_over() } else { self.wake() }
+            if self.ui_ready {
+                self.hand_over();
+            } else {
+                self.wake();
+                self.get_page_ready();
+                self.go_early();
+            }
             return done;
         }
         self.rest.still.as_ref()?;
